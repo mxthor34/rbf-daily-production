@@ -28,7 +28,8 @@ change and [bridge/README.md](bridge/README.md) for cloud setup and polling.
 - [x] Poller -> local CSVs (`bridge/poll_submissions.py`)
 - [x] Dashboard section module + generator integration
 - [x] PWA submission front end (`web/`)
-- [ ] Supabase project created and configured
+- [x] GitHub repo created with Pages workflow and Actions secrets
+- [x] Supabase project created and schema applied
 - [ ] Pilot with one employee
 
 ## Layout
