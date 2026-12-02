@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.env
+.env.*
+config.json
+bridge/config.json
+bridge/.sync_state.json
+web/config.js
+*.log
+.DS_Store

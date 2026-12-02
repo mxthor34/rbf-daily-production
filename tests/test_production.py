@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Local checks for the production section and bridge merge logic (no network)."""
+import os
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "dashboard"))
+sys.path.insert(0, os.path.join(ROOT, "bridge"))
+
+import production_section as section  # noqa: E402
+import poll_submissions as bridge  # noqa: E402
+
+
+SAMPLE = [
+    {
+        "record_id": "r1", "farm": "RBF", "work_date": "2026-12-01",
+        "employee_code": "E1", "feed_lbs": "120.5", "chicks_died": "3",
+        "eggs_collected": "360", "hours_worked": "8", "version": "1",
+        "updated_at": "2026-12-01T18:00:00Z",
+    },
+    {
+        "record_id": "r2", "farm": "RBF", "work_date": "2026-12-02",
+        "employee_code": "E2", "feed_lbs": "130", "chicks_died": "2",
+        "eggs_collected": "480", "hours_worked": "9.5", "version": "1",
+        "updated_at": "2026-12-02T18:00:00Z",
+    },
+    {
+        # correction to r1, higher version must supersede the original
+        "record_id": "r1", "farm": "RBF", "work_date": "2026-12-01",
+        "employee_code": "E1", "feed_lbs": "100", "chicks_died": "3",
+        "eggs_collected": "360", "hours_worked": "8", "version": "2",
+        "updated_at": "2026-12-02T09:00:00Z",
+    },
+    {
+        "record_id": "bad", "farm": "RBF", "work_date": "not-a-date",
+        "employee_code": "E1", "feed_lbs": "1", "chicks_died": "0",
+        "eggs_collected": "1", "hours_worked": "1", "version": "1",
+        "updated_at": "2026-12-02T09:00:00Z",
+    },
+]
+
+
+class ProductionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.csv = os.path.join(self.tmp.name, "production_daily.csv")
+        with open(self.csv, "w", newline="", encoding="utf-8") as f:
+            w = section.csv.DictWriter(f, fieldnames=section.FIELDS)
+            w.writeheader()
+            for row in SAMPLE:
+                w.writerow(row)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_latest_version_wins(self):
+        records = section.read_records(self.csv)
+        r1 = [r for r in records if r["record_id"] == "r1"]
+        self.assertEqual(len(r1), 1)
+        self.assertEqual(r1[0]["version"], 2)
+        self.assertEqual(r1[0]["feed_lbs"], 100.0)
+        self.assertEqual(len(records), 2)  # bad row skipped
+
+    def test_compute_and_render(self):
+        result = section.build(self.csv)
+        stats = result["json"]["stats"]
+        self.assertEqual(stats["days_reported"], 2)
+        self.assertEqual(stats["feed_lbs_total"], 230.0)
+        self.assertEqual(stats["chicks_died_total"], 5)
+        self.assertEqual(stats["eggs_collected_total"], 840)
+        self.assertEqual(stats["hours_worked_total"], 17.5)
+        self.assertEqual(stats["feed_lbs_per_dozen"], round(230 / 70, 3))
+        self.assertIn('id="daily-production"', result["html"])
+        self.assertIn("230.00", result["html"])
+        self.assertIn("840", result["html"])
+
+    def test_empty_state(self):
+        empty = os.path.join(self.tmp.name, "empty.csv")
+        open(empty, "w").close()
+        result = section.build(empty)
+        self.assertIn("No production submissions yet", result["html"])
+        self.assertEqual(result["json"]["stats"]["days_reported"], 0)
+
+    def test_html_escaping(self):
+        sample = dict(SAMPLE[0])
+        sample["employee_code"] = "<script>bad()</script>"
+        self.csv2 = os.path.join(self.tmp.name, "escape.csv")
+        with open(self.csv2, "w", newline="", encoding="utf-8") as f:
+            w = section.csv.DictWriter(f, fieldnames=section.FIELDS)
+            w.writeheader()
+            w.writerow(sample)
+        html = section.build(self.csv2)["html"]
+        self.assertNotIn("<script>", html)
+
+
+class BridgeTests(unittest.TestCase):
+    def test_daily_merge_is_idempotent(self):
+        old = [dict(SAMPLE[0])]
+        incoming = [dict(SAMPLE[2])]  # version 2 correction
+        merged, changed = bridge.merge_daily(old, incoming)
+        self.assertTrue(changed)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["version"], "2")
+        merged2, changed2 = bridge.merge_daily(merged, incoming)
+        self.assertFalse(changed2)
+        self.assertEqual(merged2, merged)
+
+    def test_stale_version_does_not_overwrite(self):
+        old = [dict(SAMPLE[2])]  # version 2
+        incoming = [dict(SAMPLE[0])]  # version 1
+        merged, changed = bridge.merge_daily(old, incoming)
+        self.assertFalse(changed)
+        self.assertEqual(merged[0]["version"], "2")
+
+    def test_audit_append_only(self):
+        event = {
+            "event_id": "e1", "event_at": "2026-12-02T18:00:00Z",
+            "record_id": "r1", "action": "insert", "actor": "E1",
+            "old_values": None, "new_values": {"feed_lbs": 120.5},
+        }
+        merged, added = bridge.merge_audit([], [dict(event)])
+        self.assertEqual(len(added), 1)
+        merged2, added2 = bridge.merge_audit(merged, [dict(event)])
+        self.assertEqual(len(added2), 0)
+        self.assertEqual(len(merged2), 1)
+        self.assertIsInstance(merged2[0]["new_values"], str)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

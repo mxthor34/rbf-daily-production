@@ -1,0 +1,217 @@
+"""Daily Production section for the Rogue Branch Farm dashboard.
+
+Imported by gen_dashboard.py in the dashboard framework repo. Reads the CSV
+mirrored from Supabase by bridge/poll_submissions.py and renders a self-contained
+HTML section plus a JSON blob for window.DASH. RBF only; CPS never calls this.
+"""
+import csv
+import datetime as dt
+import html as html_mod
+import os
+
+FIELDS = (
+    "record_id", "farm", "work_date", "employee_code", "feed_lbs",
+    "chicks_died", "eggs_collected", "hours_worked", "version", "updated_at",
+)
+
+PROD_CSS = """
+.production{margin:0 32px 32px;background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:16px 18px}
+.production h2{margin:0 0 2px;font-size:15px}
+.production .prod-sub{color:#6b7787;font-size:12px;margin:0 0 12px}
+.prod-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 14px}
+.prod-card{background:#f8fafc;border:1px solid #e4e9f0;border-radius:9px;padding:7px 11px}
+.prod-card .label{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#6b7787}
+.prod-card .value{font-size:16px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.prod-card .hint{font-size:8px;color:#6b7787;margin-top:1px}
+.prod-table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+.prod-table th,.prod-table td{text-align:right;padding:6px 10px;border-bottom:1px solid #edf0f4}
+.prod-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7787}
+.prod-table th:first-child,.prod-table td:first-child{text-align:left}
+.prod-table tr:last-child td{border-bottom:0}
+.prod-note{color:#6b7787;font-size:11px;margin-top:10px}
+.prod-empty{color:#94a3b8;font-style:italic;font-size:12px;padding:6px 0}
+@media(max-width:900px){.production{margin:0 16px 24px}}
+"""
+
+
+def _num(value, cast=float):
+    try:
+        raw = str(value).strip().replace(",", "")
+        return cast(raw) if raw else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _version(row):
+    return _num(row.get("version"), int)
+
+
+def read_records(csv_path):
+    """Return one latest record per record_id, skipping malformed rows."""
+    if not os.path.exists(csv_path):
+        return []
+    by_id = {}
+    with open(csv_path, newline="", encoding="utf-8-sig") as f:
+        for raw in csv.DictReader(f):
+            rid = (raw.get("record_id") or "").strip()
+            work_date = (raw.get("work_date") or "").strip()
+            if not rid or not work_date:
+                continue
+            try:
+                dt.date.fromisoformat(work_date[:10])
+            except ValueError:
+                continue
+            record = {
+                "record_id": rid,
+                "work_date": work_date[:10],
+                "employee_code": (raw.get("employee_code") or "").strip(),
+                "feed_lbs": _num(raw.get("feed_lbs")),
+                "chicks_died": _num(raw.get("chicks_died"), int),
+                "eggs_collected": _num(raw.get("eggs_collected"), int),
+                "hours_worked": _num(raw.get("hours_worked")),
+                "version": _version(raw),
+                "updated_at": (raw.get("updated_at") or "").strip(),
+            }
+            old = by_id.get(rid)
+            if old is None or (record["version"], record["updated_at"]) > (
+                old["version"], old["updated_at"]
+            ):
+                by_id[rid] = record
+    return sorted(by_id.values(), key=lambda r: (r["work_date"], r["record_id"]))
+
+
+def compute(records):
+    by_date = {}
+    for r in records:
+        day = by_date.setdefault(r["work_date"], {
+            "date": r["work_date"], "feed_lbs": 0.0, "chicks_died": 0,
+            "eggs_collected": 0, "hours_worked": 0.0, "reporters": set(),
+        })
+        day["feed_lbs"] += r["feed_lbs"]
+        day["chicks_died"] += r["chicks_died"]
+        day["eggs_collected"] += r["eggs_collected"]
+        day["hours_worked"] += r["hours_worked"]
+        day["reporters"].add(r["employee_code"])
+
+    daily = []
+    for day in sorted(by_date.values(), key=lambda d: d["date"], reverse=True):
+        dozen = day["eggs_collected"] / 12.0
+        daily.append({
+            "date": day["date"],
+            "feed_lbs": round(day["feed_lbs"], 2),
+            "chicks_died": day["chicks_died"],
+            "eggs_collected": day["eggs_collected"],
+            "hours_worked": round(day["hours_worked"], 2),
+            "feed_lbs_per_dozen": round(day["feed_lbs"] / dozen, 3) if dozen else 0.0,
+            "hours_per_dozen": round(day["hours_worked"] / dozen, 3) if dozen else 0.0,
+            "reporters": len([x for x in day["reporters"] if x]),
+        })
+
+    n = len(daily)
+    total_feed = sum(d["feed_lbs"] for d in daily)
+    total_deaths = sum(d["chicks_died"] for d in daily)
+    total_eggs = sum(d["eggs_collected"] for d in daily)
+    total_hours = sum(d["hours_worked"] for d in daily)
+    total_dozen = total_eggs / 12.0
+    stats = {
+        "days_reported": n,
+        "first_date": daily[-1]["date"] if daily else "",
+        "last_date": daily[0]["date"] if daily else "",
+        "feed_lbs_total": round(total_feed, 2),
+        "chicks_died_total": total_deaths,
+        "eggs_collected_total": total_eggs,
+        "hours_worked_total": round(total_hours, 2),
+        "feed_lbs_avg": round(total_feed / n, 2) if n else 0.0,
+        "eggs_avg": round(total_eggs / n, 1) if n else 0,
+        "hours_avg": round(total_hours / n, 2) if n else 0.0,
+        "feed_lbs_per_dozen": round(total_feed / total_dozen, 3) if total_dozen else 0.0,
+        "hours_per_dozen": round(total_hours / total_dozen, 3) if total_dozen else 0.0,
+        "eggs_per_hour": round(total_eggs / total_hours, 1) if total_hours else 0.0,
+        "last_submission_at": max([r["updated_at"] for r in records] or [""]),
+        "contributors": len({r["employee_code"] for r in records if r["employee_code"]}),
+    }
+    return stats, daily
+
+
+def render(stats, daily):
+    if not daily:
+        return (
+            '<section class="production" id="daily-production">\n'
+            '  <h2>Daily Production — Rogue Branch Farm</h2>\n'
+            '  <div class="prod-sub">Employee-reported feed, mortality, eggs and labor.</div>\n'
+            '  <div class="prod-empty">No production submissions yet. Entries appear here '
+            'automatically once employees start reporting.</div>\n'
+            '</section>'
+        )
+
+    def card(label, value, hint=""):
+        hint_html = '<div class="hint">%s</div>' % html_mod.escape(hint) if hint else ""
+        return ('<div class="prod-card"><div class="label">%s</div>'
+                '<div class="value">%s</div>%s</div>') % (
+                    html_mod.escape(label), value, hint_html)
+
+    cards = [
+        card("Days Reported", str(stats["days_reported"]),
+             "%s to %s" % (stats["first_date"], stats["last_date"])),
+        card("Feed Used", "%s lbs" % format(stats["feed_lbs_total"], ",.2f"),
+             "%s lbs/day" % format(stats["feed_lbs_avg"], ",.2f")),
+        card("Chicks Died", format(stats["chicks_died_total"], ","),
+             "total reported"),
+        card("Eggs Collected", format(stats["eggs_collected_total"], ","),
+             "%s/day" % format(stats["eggs_avg"], ",.1f")),
+        card("Hours Worked", format(stats["hours_worked_total"], ",.2f"),
+             "%s hrs/day" % format(stats["hours_avg"], ",.2f")),
+        card("Feed per Dozen Eggs", format(stats["feed_lbs_per_dozen"], ".2f"), "lbs/dozen"),
+        card("Eggs per Hour", format(stats["eggs_per_hour"], ".1f"), "eggs/hour"),
+    ]
+
+    rows = []
+    for d in daily[:14]:
+        rows.append(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+                html_mod.escape(d["date"]),
+                format(d["feed_lbs"], ",.2f"),
+                format(d["chicks_died"], ","),
+                format(d["eggs_collected"], ","),
+                format(d["hours_worked"], ",.2f"),
+                format(d["feed_lbs_per_dozen"], ".2f"),
+            )
+        )
+
+    updated = html_mod.escape(stats["last_submission_at"].replace("T", " ")[:19])
+    return "\n".join([
+        '<section class="production" id="daily-production">',
+        '  <h2>Daily Production — Rogue Branch Farm</h2>',
+        '  <div class="prod-sub">Employee-reported production data '
+        '(separate from the financial figures above). '
+        '%d days from %d reporter(s)%s.</div>' % (
+            stats["days_reported"], stats["contributors"],
+            "; last submission " + updated if updated else ""),
+        '  <div class="prod-kpis">',
+        '\n'.join('    ' + c for c in cards),
+        '  </div>',
+        '  <table class="prod-table">',
+        '    <thead><tr><th>Date</th><th>Feed (lbs)</th><th>Deaths</th>'
+        '<th>Eggs</th><th>Hours</th><th>Feed/doz</th></tr></thead>',
+        '    <tbody>',
+        '\n'.join('      ' + r for r in rows),
+        '    </tbody>',
+        '  </table>',
+        '  <div class="prod-note">Showing the 14 most recent reporting days. '
+        'Every submission and edit is audit-logged server-side.</div>',
+        '</section>',
+    ])
+
+
+def build(csv_path):
+    """Return {'html': ..., 'json': ...} for the RBF dashboard."""
+    records = read_records(csv_path)
+    stats, daily = compute(records)
+    return {
+        "html": render(stats, daily),
+        "json": {
+            "stats": stats,
+            "daily": daily,
+            "source": "employee daily production submissions (Supabase -> CSV)",
+        },
+    }

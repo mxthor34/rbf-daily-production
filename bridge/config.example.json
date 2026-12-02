@@ -1,0 +1,8 @@
+{
+  "supabase_url": "https://YOUR-PROJECT.supabase.co",
+  "supabase_anon_key": "YOUR-ANON-KEY",
+  "output_dir": "/home/ham-been/Downloads/dashboard/bank_statements",
+  "state_file": "/home/ham-been/rbf-daily-production/bridge/.sync_state.json",
+  "lookback_hours": 720,
+  "page_size": 1000
+}
