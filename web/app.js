@@ -30,7 +30,7 @@
 
   const NUMBER_FIELDS = [
     { id: 'feedLbs', key: 'feed_lbs', label: 'Feed used (lbs)', integer: false, max: LIMITS.feed_lbs },
-    { id: 'chicksDied', key: 'chicks_died', label: 'Chicks that died', integer: true, max: LIMITS.chicks_died },
+    { id: 'chicksDied', key: 'chicks_died', label: 'Mortality Count', integer: true, max: LIMITS.chicks_died },
     { id: 'eggsCollected', key: 'eggs_collected', label: 'Eggs collected', integer: true, max: LIMITS.eggs_collected },
     { id: 'hoursWorked', key: 'hours_worked', label: 'Hours worked', integer: false, max: LIMITS.hours_worked }
   ];
