@@ -30,7 +30,7 @@ change and [bridge/README.md](bridge/README.md) for cloud setup and polling.
 - [x] PWA submission front end (`web/`)
 - [x] GitHub repo created with Pages workflow and Actions secrets
 - [x] Supabase project created and schema applied
-- [ ] Pilot with one employee
+- [x] Pilot with one employee (first submission visible in RBF dashboard)
 
 ## Layout
 

@@ -68,6 +68,11 @@ class BridgeHttpTests(unittest.TestCase):
                     "page_size": 1000,
                 }
                 bridge.poll_once(cfg)
+                with open(cfg["state_file"], encoding="utf-8") as f:
+                    state = json.load(f)
+                now = bridge.utc_stamp()
+                self.assertLess(state["daily_watermark"], now,
+                                "initial lookback must be in the past")
                 daily_path = os.path.join(cfg["output_dir"], "production_daily.csv")
                 audit_path = os.path.join(cfg["output_dir"], "production_audit.csv")
                 self.assertTrue(os.path.exists(daily_path))

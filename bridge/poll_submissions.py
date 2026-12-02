@@ -179,8 +179,9 @@ def merge_audit(existing, incoming):
 
 def poll_once(cfg):
     state = load_state(cfg["state_file"])
-    since_daily = state.get("daily_watermark") or utc_stamp(-cfg["lookback_hours"])
-    since_audit = state.get("audit_watermark") or utc_stamp(-cfg["lookback_hours"])
+    # utc_stamp(hours) subtracts hours, so a positive value is a past lookback.
+    since_daily = state.get("daily_watermark") or utc_stamp(cfg["lookback_hours"])
+    since_audit = state.get("audit_watermark") or utc_stamp(cfg["lookback_hours"])
 
     daily_rows = fetch_table(cfg, "daily_production", "updated_at", since_daily)
     audit_rows = fetch_table(cfg, "production_audit", "event_at", since_audit)
