@@ -21,7 +21,8 @@ CONFIG_PATH = os.path.join(HERE, "config.json")
 
 DAILY_FIELDS = [
     "record_id", "farm", "work_date", "employee_code", "feed_lbs",
-    "chicks_died", "eggs_collected", "hours_worked", "version", "updated_at",
+    "chicks_died", "eggs_collected", "hours_worked",
+    "shelter1_moved", "shelter2_moved", "version", "updated_at",
 ]
 AUDIT_FIELDS = [
     "event_id", "event_at", "record_id", "action", "actor", "old_values", "new_values",

@@ -18,12 +18,14 @@ SAMPLE = [
         "record_id": "r1", "farm": "RBF", "work_date": "2026-12-01",
         "employee_code": "E1", "feed_lbs": "120.5", "chicks_died": "3",
         "eggs_collected": "360", "hours_worked": "8", "version": "1",
+        "shelter1_moved": False, "shelter2_moved": False,
         "updated_at": "2026-12-01T18:00:00Z",
     },
     {
         "record_id": "r2", "farm": "RBF", "work_date": "2026-12-02",
         "employee_code": "E2", "feed_lbs": "130", "chicks_died": "2",
         "eggs_collected": "480", "hours_worked": "9.5", "version": "1",
+        "shelter1_moved": True, "shelter2_moved": True,
         "updated_at": "2026-12-02T18:00:00Z",
     },
     {
@@ -31,6 +33,7 @@ SAMPLE = [
         "record_id": "r1", "farm": "RBF", "work_date": "2026-12-01",
         "employee_code": "E1", "feed_lbs": "100", "chicks_died": "3",
         "eggs_collected": "360", "hours_worked": "8", "version": "2",
+        "shelter1_moved": True, "shelter2_moved": False,
         "updated_at": "2026-12-02T09:00:00Z",
     },
     {
@@ -71,10 +74,13 @@ class ProductionTests(unittest.TestCase):
         self.assertEqual(stats["chicks_died_total"], 5)
         self.assertEqual(stats["eggs_collected_total"], 840)
         self.assertEqual(stats["hours_worked_total"], 17.5)
+        self.assertEqual(stats["shelter1_moves"], 2)
+        self.assertEqual(stats["shelter2_moves"], 1)
         self.assertEqual(stats["feed_lbs_per_dozen"], round(230 / 70, 3))
         self.assertIn('id="daily-production"', result["html"])
         self.assertIn("230.00", result["html"])
         self.assertIn("840", result["html"])
+        self.assertIn("1+2", result["html"])
 
     def test_empty_state(self):
         empty = os.path.join(self.tmp.name, "empty.csv")

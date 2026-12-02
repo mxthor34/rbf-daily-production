@@ -12,6 +12,8 @@ create table if not exists public.daily_production (
   chicks_died    integer not null check (chicks_died >= 0),
   eggs_collected integer not null check (eggs_collected >= 0),
   hours_worked   numeric(6,2) not null check (hours_worked >= 0),
+  shelter1_moved boolean not null default false,
+  shelter2_moved boolean not null default false,
   version        integer not null default 1 check (version >= 1),
   updated_at     timestamptz not null default now(),
   constraint daily_production_person_day unique (work_date, employee_code)
@@ -19,6 +21,11 @@ create table if not exists public.daily_production (
 
 create index if not exists daily_production_updated_at_idx
   on public.daily_production (updated_at);
+
+-- Existing projects: add the optional shelter toggles without rebuilding the table.
+alter table public.daily_production
+  add column if not exists shelter1_moved boolean not null default false,
+  add column if not exists shelter2_moved boolean not null default false;
 
 -- Append-only: written only by the trigger below.
 create table if not exists public.production_audit (

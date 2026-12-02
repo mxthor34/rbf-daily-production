@@ -57,7 +57,8 @@
       'lastSync', 'syncStatus', 'syncNowBtn', 'formHeading', 'cancelEditBtn',
       'duplicateWarning', 'duplicateMessage', 'editExistingBtn', 'entryForm',
       'employeeCode', 'workDate', 'feedLbs', 'chicksDied', 'eggsCollected',
-      'hoursWorked', 'submitBtn', 'entriesList', 'announcement'
+      'hoursWorked', 'shelter1Moved', 'shelter2Moved',
+      'submitBtn', 'entriesList', 'announcement'
     ].forEach(id => { el[id] = document.getElementById(id); });
   }
 
@@ -154,6 +155,8 @@
       chicks_died: Number(raw.chicks_died) || 0,
       eggs_collected: Number(raw.eggs_collected) || 0,
       hours_worked: Number(raw.hours_worked) || 0,
+      shelter1_moved: raw.shelter1_moved === true,
+      shelter2_moved: raw.shelter2_moved === true,
       version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
       updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : new Date().toISOString(),
       status: VALID_STATUSES.indexOf(raw.status) !== -1 ? raw.status : 'pending',
@@ -201,6 +204,8 @@
       chicks_died: entry.chicks_died,
       eggs_collected: entry.eggs_collected,
       hours_worked: entry.hours_worked,
+      shelter1_moved: entry.shelter1_moved,
+      shelter2_moved: entry.shelter2_moved,
       version: entry.version,
       updated_at: entry.updated_at
     };
@@ -271,6 +276,10 @@
       values[f.key] = f.integer ? Math.trunc(n) : n;
     });
 
+    // Optional shelter moves: any combination of the two (or neither) is valid.
+    values.shelter1_moved = el.shelter1Moved.checked;
+    values.shelter2_moved = el.shelter2Moved.checked;
+
     return { errors, values };
   }
 
@@ -314,6 +323,8 @@
     el.chicksDied.value = entry.chicks_died;
     el.eggsCollected.value = entry.eggs_collected;
     el.hoursWorked.value = entry.hours_worked;
+    el.shelter1Moved.checked = entry.shelter1_moved;
+    el.shelter2Moved.checked = entry.shelter2_moved;
     el.formHeading.textContent = 'Edit entry';
     el.submitBtn.textContent = 'Save changes (v' + (entry.version + 1) + ')';
     el.cancelEditBtn.hidden = false;
@@ -526,9 +537,11 @@
 
       const details = document.createElement('p');
       details.className = 'entry-details';
+      const moves = [entry.shelter1_moved ? 'S1' : null, entry.shelter2_moved ? 'S2' : null]
+        .filter(Boolean).join('+') || 'none';
       details.textContent = 'Feed ' + formatNumber(entry.feed_lbs) + ' lbs · Died ' +
         entry.chicks_died + ' · Eggs ' + entry.eggs_collected + ' · ' +
-        formatNumber(entry.hours_worked) + ' hrs';
+        formatNumber(entry.hours_worked) + ' hrs · Moves: ' + moves;
       card.appendChild(details);
 
       if (entry.status === 'synced' && entry.syncedAt) {

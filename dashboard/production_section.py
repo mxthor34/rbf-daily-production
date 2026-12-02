@@ -11,7 +11,8 @@ import os
 
 FIELDS = (
     "record_id", "farm", "work_date", "employee_code", "feed_lbs",
-    "chicks_died", "eggs_collected", "hours_worked", "version", "updated_at",
+    "chicks_died", "eggs_collected", "hours_worked",
+    "shelter1_moved", "shelter2_moved", "version", "updated_at",
 )
 
 PROD_CSS = """
@@ -42,6 +43,12 @@ def _num(value, cast=float):
         return 0
 
 
+def _bool(value):
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ("true", "1", "yes", "t", "y")
+
+
 def _version(row):
     return _num(row.get("version"), int)
 
@@ -69,6 +76,8 @@ def read_records(csv_path):
                 "chicks_died": _num(raw.get("chicks_died"), int),
                 "eggs_collected": _num(raw.get("eggs_collected"), int),
                 "hours_worked": _num(raw.get("hours_worked")),
+                "shelter1_moved": _bool(raw.get("shelter1_moved")),
+                "shelter2_moved": _bool(raw.get("shelter2_moved")),
                 "version": _version(raw),
                 "updated_at": (raw.get("updated_at") or "").strip(),
             }
@@ -85,12 +94,15 @@ def compute(records):
     for r in records:
         day = by_date.setdefault(r["work_date"], {
             "date": r["work_date"], "feed_lbs": 0.0, "chicks_died": 0,
-            "eggs_collected": 0, "hours_worked": 0.0, "reporters": set(),
+            "eggs_collected": 0, "hours_worked": 0.0,
+            "shelter1_moved": 0, "shelter2_moved": 0, "reporters": set(),
         })
         day["feed_lbs"] += r["feed_lbs"]
         day["chicks_died"] += r["chicks_died"]
         day["eggs_collected"] += r["eggs_collected"]
         day["hours_worked"] += r["hours_worked"]
+        day["shelter1_moved"] += int(r["shelter1_moved"])
+        day["shelter2_moved"] += int(r["shelter2_moved"])
         day["reporters"].add(r["employee_code"])
 
     daily = []
@@ -102,6 +114,8 @@ def compute(records):
             "chicks_died": day["chicks_died"],
             "eggs_collected": day["eggs_collected"],
             "hours_worked": round(day["hours_worked"], 2),
+            "shelter1_moved": day["shelter1_moved"] > 0,
+            "shelter2_moved": day["shelter2_moved"] > 0,
             "feed_lbs_per_dozen": round(day["feed_lbs"] / dozen, 3) if dozen else 0.0,
             "hours_per_dozen": round(day["hours_worked"] / dozen, 3) if dozen else 0.0,
             "reporters": len([x for x in day["reporters"] if x]),
@@ -112,6 +126,8 @@ def compute(records):
     total_deaths = sum(d["chicks_died"] for d in daily)
     total_eggs = sum(d["eggs_collected"] for d in daily)
     total_hours = sum(d["hours_worked"] for d in daily)
+    shelter1_moves = sum(d["shelter1_moved"] for d in daily)
+    shelter2_moves = sum(d["shelter2_moved"] for d in daily)
     total_dozen = total_eggs / 12.0
     stats = {
         "days_reported": n,
@@ -121,6 +137,8 @@ def compute(records):
         "chicks_died_total": total_deaths,
         "eggs_collected_total": total_eggs,
         "hours_worked_total": round(total_hours, 2),
+        "shelter1_moves": shelter1_moves,
+        "shelter2_moves": shelter2_moves,
         "feed_lbs_avg": round(total_feed / n, 2) if n else 0.0,
         "eggs_avg": round(total_eggs / n, 1) if n else 0,
         "hours_avg": round(total_hours / n, 2) if n else 0.0,
@@ -167,13 +185,20 @@ def render(stats, daily):
 
     rows = []
     for d in daily[:14]:
+        moved = []
+        if d["shelter1_moved"]:
+            moved.append("1")
+        if d["shelter2_moved"]:
+            moved.append("2")
+        shelter_label = "+".join(moved) if moved else "—"
         rows.append(
-            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
                 html_mod.escape(d["date"]),
                 format(d["feed_lbs"], ",.2f"),
                 format(d["chicks_died"], ","),
                 format(d["eggs_collected"], ","),
                 format(d["hours_worked"], ",.2f"),
+                html_mod.escape(shelter_label),
                 format(d["feed_lbs_per_dozen"], ".2f"),
             )
         )
@@ -192,7 +217,7 @@ def render(stats, daily):
         '  </div>',
         '  <table class="prod-table">',
         '    <thead><tr><th>Date</th><th>Feed (lbs)</th><th>Deaths</th>'
-        '<th>Eggs</th><th>Hours</th><th>Feed/doz</th></tr></thead>',
+        '<th>Eggs</th><th>Hours</th><th>Shelters</th><th>Feed/doz</th></tr></thead>',
         '    <tbody>',
         '\n'.join('      ' + r for r in rows),
         '    </tbody>',
