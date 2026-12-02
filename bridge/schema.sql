@@ -83,19 +83,26 @@ for each row execute function public.log_production_change();
 alter table public.daily_production enable row level security;
 alter table public.production_audit  enable row level security;
 
-grant usage on schema public to anon;
-grant select, insert, update on public.daily_production to anon;
-grant select on public.production_audit to anon;
-revoke delete on public.daily_production from anon;
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on public.daily_production to anon, authenticated;
+grant select on public.production_audit to anon, authenticated;
+revoke delete on public.daily_production from anon, authenticated;
 
-drop policy if exists "anon submit production" on public.daily_production;
-create policy "anon submit production" on public.daily_production
-  for insert to anon with check (true);
+-- Policies target PUBLIC (all roles). Supabase publishable keys may not map
+-- to the `anon` role in every project, so role-specific policies can silently
+-- fail with 42501 / "new row violates row-level security policy".
+drop policy if exists "rbf prod insert all" on public.daily_production;
+create policy "rbf prod insert all" on public.daily_production
+  for insert to public with check (true);
 
-drop policy if exists "anon correct production" on public.daily_production;
-create policy "anon correct production" on public.daily_production
-  for update to anon using (true) with check (true);
+drop policy if exists "rbf prod update all" on public.daily_production;
+create policy "rbf prod update all" on public.daily_production
+  for update to public using (true) with check (true);
 
-drop policy if exists "anon read production audit" on public.production_audit;
-create policy "anon read production audit" on public.production_audit
-  for select to anon using (true);
+drop policy if exists "rbf prod select all" on public.daily_production;
+create policy "rbf prod select all" on public.daily_production
+  for select to public using (true);
+
+drop policy if exists "rbf audit select all" on public.production_audit;
+create policy "rbf audit select all" on public.production_audit
+  for select to public using (true);
