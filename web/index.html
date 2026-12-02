@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b4332">
+  <meta name="description" content="Offline-first daily production reporting for Rogue Branch Farm.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <!-- Inline icon keeps the install experience self-contained (no extra files). -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231b4332'/%3E%3Ctext x='32' y='42' font-family='Arial,sans-serif' font-size='26' font-weight='bold' text-anchor='middle' fill='white'%3ERBF%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+  <title>RBF Daily Production</title>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div>
+        <p class="eyebrow">Rogue Branch Farm</p>
+        <h1>Daily Production</h1>
+      </div>
+      <span id="connectionBadge" class="connection-badge is-online" aria-live="polite">Online</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Shown only when config.js is missing or has empty values. -->
+    <div id="configWarning" class="banner banner-warning" hidden role="alert">
+      <strong>Configuration missing.</strong> Copy <code>config.example.js</code> to <code>config.js</code> and fill in your Supabase URL and anon key. Entries will stay queued on this device until configured.
+    </div>
+    <div id="storageWarning" class="banner banner-error" hidden role="alert">
+      <strong>Local storage unavailable.</strong> This browser is blocking local storage, so entries cannot be saved safely. Check browser settings or private-browsing mode.
+    </div>
+
+    <section class="panel" aria-labelledby="syncHeading">
+      <h2 id="syncHeading" class="panel-title">Sync status</h2>
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-label">Pending queue</span>
+          <span id="pendingCount" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Last successful sync</span>
+          <span id="lastSync" class="stat-value stat-value-small">Never</span>
+        </div>
+      </div>
+      <p id="syncStatus" class="sync-status" role="status" aria-live="polite">Starting…</p>
+      <button id="syncNowBtn" type="button" class="btn btn-secondary btn-block">Sync now</button>
+    </section>
+
+    <section class="panel" aria-labelledby="formHeading">
+      <div class="panel-heading">
+        <h2 id="formHeading" class="panel-title">New entry</h2>
+        <button id="cancelEditBtn" type="button" class="btn btn-text" hidden>Cancel edit</button>
+      </div>
+
+      <div id="duplicateWarning" class="banner banner-warning" hidden role="alert">
+        <span id="duplicateMessage"></span>
+        <button id="editExistingBtn" type="button" class="btn btn-text">Edit the existing entry</button>
+      </div>
+
+      <form id="entryForm" novalidate>
+        <div class="field">
+          <label for="employeeCode">Employee code / name</label>
+          <input id="employeeCode" name="employeeCode" type="text" maxlength="64" autocomplete="off" placeholder="e.g. MJones" aria-describedby="employeeCodeError" required>
+          <p class="field-error" id="employeeCodeError" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="workDate">Work date</label>
+          <input id="workDate" name="workDate" type="date" aria-describedby="workDateError" required>
+          <p class="field-error" id="workDateError" hidden></p>
+        </div>
+
+        <div class="field-grid">
+          <div class="field">
+            <label for="feedLbs">Feed used (lbs)</label>
+            <input id="feedLbs" name="feedLbs" type="number" inputmode="decimal" min="0" max="50000" step="any" placeholder="0" aria-describedby="feedLbsError" required>
+            <p class="field-hint">0 – 50,000 lbs</p>
+            <p class="field-error" id="feedLbsError" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="chicksDied">Chicks that died</label>
+            <input id="chicksDied" name="chicksDied" type="number" inputmode="numeric" min="0" max="100000" step="1" placeholder="0" aria-describedby="chicksDiedError" required>
+            <p class="field-hint">Whole number, max 100,000</p>
+            <p class="field-error" id="chicksDiedError" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="eggsCollected">Eggs collected</label>
+            <input id="eggsCollected" name="eggsCollected" type="number" inputmode="numeric" min="0" max="500000" step="1" placeholder="0" aria-describedby="eggsCollectedError" required>
+            <p class="field-hint">Whole number, max 500,000</p>
+            <p class="field-error" id="eggsCollectedError" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="hoursWorked">Hours worked</label>
+            <input id="hoursWorked" name="hoursWorked" type="number" inputmode="decimal" min="0" max="24" step="0.25" placeholder="0" aria-describedby="hoursWorkedError" required>
+            <p class="field-hint">0 – 24 hours</p>
+            <p class="field-error" id="hoursWorkedError" hidden></p>
+          </div>
+        </div>
+
+        <button id="submitBtn" type="submit" class="btn btn-primary btn-block">Save entry</button>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="recentHeading">
+      <h2 id="recentHeading" class="panel-title">Recent entries</h2>
+      <p class="hint">Stored on this device. Pending and failed entries are retried automatically.</p>
+      <ul id="entriesList" class="entries-list"></ul>
+    </section>
+
+    <p class="footer-note">Employee code is self-declared on the device; verification and audit happen on the server.</p>
+  </main>
+
+  <div id="announcement" class="sr-only" role="status" aria-live="polite"></div>
+
+  <!-- config.js is the real (gitignored) copy of config.example.js. -->
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

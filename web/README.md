@@ -1,0 +1,52 @@
+# RBF Daily Production — offline PWA
+
+Static, no-build Progressive Web App for Rogue Branch Farm daily production entries. It opens offline, queues entries on the device, and posts them to Supabase when connectivity returns.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `index.html` | App shell, form, status panel, recent entries list |
+| `styles.css` | Mobile-first styles (no frameworks or external fonts) |
+| `app.js` | Validation, local queue, sync logic, service worker registration |
+| `sw.js` | Caches the app shell for offline opening |
+| `manifest.webmanifest` | Installable PWA metadata (inline SVG icon) |
+| `config.example.js` | Template for the real, local configuration |
+| `README.md` | This file |
+
+## Configuration
+
+1. Copy `config.example.js` to `config.js` in this same directory.
+2. Fill in your project values:
+
+   ```js
+   window.RBF_CONFIG = {
+     SUPABASE_URL: 'https://YOUR-PROJECT.supabase.co',
+     SUPABASE_ANON_KEY: 'YOUR-ANON-KEY'
+   };
+   ```
+
+3. **Do not commit `config.js`** — add `web/config.js` to your `.gitignore`. `config.js` is loaded by `index.html` before `app.js`. If it is missing or empty, the app still opens and queues entries, and shows a configuration warning instead of syncing.
+
+## Hosting
+
+- Serve this `web/` directory as the static root of any HTTPS host. There is no build step: upload the files as-is (including `config.js`).
+- A service worker and PWA install prompt require HTTPS (plain `http://localhost` is the only exception).
+- No server-side routing or SPA fallback is needed.
+- After updating shell files (`index.html`, `styles.css`, `app.js`, `config.js`, `manifest.webmanifest`), bump `CACHE_VERSION` in `sw.js` so returning browsers pick up the change.
+- The manifest icon is an inline SVG data URI to avoid extra files. For broader install support, add 192×192 and 512×512 PNG icons and list them in `manifest.webmanifest`.
+
+## How offline sync works
+
+- All entries are stored in one versioned localStorage key: `rbf.dailyProduction.v1` → `{ schema: 1, entries: [...], lastSyncAt }`.
+- An entry stores the API fields plus local-only metadata. Every entry whose status is `pending` or `failed` is part of the queue; `synced` entries remain in the local "Recent entries" history.
+- Saving or editing an entry queues it immediately. Sync sends **all** queued entries as one JSON **array** via `POST ${SUPABASE_URL}/rest/v1/daily_production` with the `apikey`, `Authorization: Bearer …`, `Content-Type: application/json`, and `Prefer: resolution=merge-duplicates,return=minimal` headers.
+- On any 2xx response, queued entries are marked `synced` and `lastSyncAt` is recorded. On an error or network failure, entries stay in the queue as `failed` with the last error shown, and are retried automatically on the `online` event, every 60 seconds while the page is open, or when **Sync now** is tapped.
+- Editing reuses the same `record_id`, sets `version` to the previous version + 1, refreshes `updated_at`, and re-queues the entry. The server's `merge-duplicates` preference applies the new version by `record_id`.
+- Validation enforces required fields, non-negative numbers with sensible upper bounds, and one entry per employee per date on this device (the app directs you to edit an existing entry instead of duplicating it).
+
+## Employee code and audit
+
+The employee code/name is **self-declared on the device** — the app does not authenticate the person entering numbers. Verification and audit must be enforced server-side (for example with database policies, employee rosters, and `version`/`updated_at` checks in Supabase).
+
+Expected columns in `daily_production`: `record_id` (uuid, primary key), `farm` (text), `work_date` (date), `employee_code` (text), `feed_lbs` (numeric), `chicks_died` (integer), `eggs_collected` (integer), `hours_worked` (numeric), `version` (integer), `updated_at` (timestamptz).
