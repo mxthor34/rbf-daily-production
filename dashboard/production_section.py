@@ -159,6 +159,10 @@ def compute(records):
     last7 = daily[:7]
     broiler_avg_7d = sum(d["broiler_feed_lbs"] for d in last7) / len(last7) if last7 else 0.0
     layer_avg_7d = sum(d["layer_feed_lbs"] for d in last7) / len(last7) if last7 else 0.0
+    eggs_avg_7d = sum(d["eggs_collected"] for d in last7) / len(last7) if last7 else 0.0
+    hours_avg_7d = sum(d["hours_worked"] for d in last7) / len(last7) if last7 else 0.0
+    # Layer cash: egg revenue at $3.75/dozen minus labor ($20/hr) and layer feed ($0.18/lb).
+    avg_layer_cash = (eggs_avg_7d / 12.0) * 3.75 - (hours_avg_7d * 20.0 + layer_avg_7d * 0.18)
     total_dozen = total_eggs / 12.0
     stats = {
         "days_reported": n,
@@ -167,6 +171,9 @@ def compute(records):
         "feed_lbs_total": round(total_feed, 2),
         "broiler_feed_avg_7d": round(broiler_avg_7d, 2),
         "layer_feed_avg_7d": round(layer_avg_7d, 2),
+        "eggs_avg_7d": round(eggs_avg_7d, 1),
+        "hours_avg_7d": round(hours_avg_7d, 2),
+        "avg_layer_cash_per_day": round(avg_layer_cash, 2),
         "chicks_died_total": total_deaths,
         "layer_mortality_total": layer_mortality,
         "broiler_mortality_total": broiler_mortality,
@@ -197,12 +204,15 @@ def render(stats, daily):
             '</section>'
         )
 
-    def card(label, value, hint=""):
+    def card(label, value, hint="", value_class=""):
         hint_html = '<div class="hint">%s</div>' % html_mod.escape(hint) if hint else ""
+        cls = ' class="value %s"' % value_class if value_class else ' class="value"'
         return ('<div class="prod-card"><div class="label">%s</div>'
-                '<div class="value">%s</div>%s</div>') % (
-                    html_mod.escape(label), value, hint_html)
+                '<div%s>%s</div>%s</div>') % (
+                    html_mod.escape(label), cls, value, hint_html)
 
+    cash = stats["avg_layer_cash_per_day"]
+    cash_text = ("-$%s" % format(abs(cash), ",.2f")) if cash < 0 else ("$%s" % format(cash, ",.2f"))
     cards = [
         card("Days Reported", str(stats["days_reported"]),
              "%s to %s" % (stats["first_date"], stats["last_date"])),
@@ -216,12 +226,13 @@ def render(stats, daily):
              "total reported"),
         card("Broiler Mortality Count", format(stats["broiler_mortality_total"], ","),
              "total reported"),
-        card("Eggs Collected", format(stats["eggs_collected_total"], ","),
-             "%s/day" % format(stats["eggs_avg"], ",.1f")),
+        card("Eggs Collected (Avg)", format(stats["eggs_avg_7d"], ",.1f"),
+             "last 7 reported days"),
         card("Hours Worked", format(stats["hours_worked_total"], ",.2f"),
              "%s hrs/day" % format(stats["hours_avg"], ",.2f")),
-        card("Feed per Dozen Eggs", format(stats["feed_lbs_per_dozen"], ".2f"), "lbs/dozen"),
-        card("Eggs per Hour", format(stats["eggs_per_hour"], ".1f"), "eggs/hour"),
+        card("Avg Layer Cash Per Day", cash_text,
+             "7-day avg · eggs revenue − labor − layer feed",
+             "red" if cash < 0 else "blue"),
     ]
 
     rows = []
