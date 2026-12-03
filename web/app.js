@@ -24,7 +24,8 @@
   const LIMITS = {
     broiler_feed_lbs: 50000,
     layer_feed_lbs: 50000,
-    chicks_died: 100000,
+    layer_mortality_count: 100000,
+    broiler_mortality_count: 100000,
     eggs_collected: 500000,
     hours_worked: 24
   };
@@ -32,7 +33,8 @@
   const NUMBER_FIELDS = [
     { id: 'broilerFeedLbs', key: 'broiler_feed_lbs', label: 'Broiler Feed Used', integer: false, max: LIMITS.broiler_feed_lbs },
     { id: 'layerFeedLbs', key: 'layer_feed_lbs', label: 'Layer Feed Used', integer: false, max: LIMITS.layer_feed_lbs },
-    { id: 'chicksDied', key: 'chicks_died', label: 'Mortality Count', integer: true, max: LIMITS.chicks_died },
+    { id: 'layerMortalityCount', key: 'layer_mortality_count', label: 'Layer Mortality Count', integer: true, max: LIMITS.layer_mortality_count },
+    { id: 'broilerMortalityCount', key: 'broiler_mortality_count', label: 'Broiler Mortality Count', integer: true, max: LIMITS.broiler_mortality_count },
     { id: 'eggsCollected', key: 'eggs_collected', label: 'Eggs collected', integer: true, max: LIMITS.eggs_collected },
     { id: 'hoursWorked', key: 'hours_worked', label: 'Hours worked', integer: false, max: LIMITS.hours_worked }
   ];
@@ -59,7 +61,7 @@
       'lastSync', 'syncStatus', 'syncNowBtn', 'formHeading', 'cancelEditBtn',
       'duplicateWarning', 'duplicateMessage', 'editExistingBtn', 'entryForm',
       'employeeCode', 'workDate', 'broilerFeedLbs', 'layerFeedLbs',
-      'chicksDied', 'eggsCollected',
+      'layerMortalityCount', 'broilerMortalityCount', 'eggsCollected',
       'hoursWorked', 'shelter1Moved', 'shelter2Moved',
       'submitBtn', 'entriesList', 'announcement'
     ].forEach(id => { el[id] = document.getElementById(id); });
@@ -159,7 +161,13 @@
         raw.broiler_feed_lbs !== undefined ? raw.broiler_feed_lbs : raw.feed_lbs
       ) || 0,
       layer_feed_lbs: Number(raw.layer_feed_lbs) || 0,
-      chicks_died: Number(raw.chicks_died) || 0,
+      // Older locally-queued entries only had one mortality count.
+      layer_mortality_count: Number(raw.layer_mortality_count) || 0,
+      broiler_mortality_count: Number(
+        raw.broiler_mortality_count !== undefined
+          ? raw.broiler_mortality_count
+          : raw.chicks_died
+      ) || 0,
       eggs_collected: Number(raw.eggs_collected) || 0,
       hours_worked: Number(raw.hours_worked) || 0,
       shelter1_moved: raw.shelter1_moved === true,
@@ -209,7 +217,8 @@
       employee_code: entry.employee_code,
       broiler_feed_lbs: entry.broiler_feed_lbs,
       layer_feed_lbs: entry.layer_feed_lbs,
-      chicks_died: entry.chicks_died,
+      layer_mortality_count: entry.layer_mortality_count,
+      broiler_mortality_count: entry.broiler_mortality_count,
       eggs_collected: entry.eggs_collected,
       hours_worked: entry.hours_worked,
       shelter1_moved: entry.shelter1_moved,
@@ -329,7 +338,8 @@
     el.workDate.value = entry.work_date;
     el.broilerFeedLbs.value = entry.broiler_feed_lbs;
     el.layerFeedLbs.value = entry.layer_feed_lbs;
-    el.chicksDied.value = entry.chicks_died;
+    el.layerMortalityCount.value = entry.layer_mortality_count;
+    el.broilerMortalityCount.value = entry.broiler_mortality_count;
     el.eggsCollected.value = entry.eggs_collected;
     el.hoursWorked.value = entry.hours_worked;
     el.shelter1Moved.checked = entry.shelter1_moved;
@@ -549,7 +559,8 @@
       const moves = [entry.shelter1_moved ? 'S1' : null, entry.shelter2_moved ? 'S2' : null]
         .filter(Boolean).join('+') || 'none';
       details.textContent = 'Broiler ' + formatNumber(entry.broiler_feed_lbs) + ' lbs · Layer ' +
-        formatNumber(entry.layer_feed_lbs) + ' lbs · Died ' + entry.chicks_died +
+        formatNumber(entry.layer_feed_lbs) + ' lbs · L Mort ' + entry.layer_mortality_count +
+        ' · B Mort ' + entry.broiler_mortality_count +
         ' · Eggs ' + entry.eggs_collected + ' · ' + formatNumber(entry.hours_worked) +
         ' hrs · Moves: ' + moves;
       card.appendChild(details);

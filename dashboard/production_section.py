@@ -12,7 +12,8 @@ import os
 FIELDS = (
     "record_id", "farm", "work_date", "employee_code", "feed_lbs",
     "broiler_feed_lbs", "layer_feed_lbs",
-    "chicks_died", "eggs_collected", "hours_worked",
+    "chicks_died", "layer_mortality_count", "broiler_mortality_count",
+    "eggs_collected", "hours_worked",
     "shelter1_moved", "shelter2_moved", "version", "updated_at",
 )
 
@@ -73,6 +74,11 @@ def read_records(csv_path):
             broiler = _num(raw.get("broiler_feed_lbs")) if (raw.get("broiler_feed_lbs") or "").strip() else _num(raw.get("feed_lbs"))
             layer = _num(raw.get("layer_feed_lbs"))
             legacy_feed = _num(raw.get("feed_lbs"))
+            # Older rows had only chicks_died; treat that as broiler mortality.
+            legacy_deaths = _num(raw.get("chicks_died"), int)
+            layer_mort = _num(raw.get("layer_mortality_count"), int)
+            broiler_mort = _num(raw.get("broiler_mortality_count"), int) \
+                if (raw.get("broiler_mortality_count") or "").strip() else legacy_deaths
             record = {
                 "record_id": rid,
                 "work_date": work_date[:10],
@@ -80,7 +86,9 @@ def read_records(csv_path):
                 "feed_lbs": legacy_feed or (broiler + layer),
                 "broiler_feed_lbs": broiler,
                 "layer_feed_lbs": layer,
-                "chicks_died": _num(raw.get("chicks_died"), int),
+                "layer_mortality_count": layer_mort,
+                "broiler_mortality_count": broiler_mort,
+                "chicks_died": legacy_deaths or (layer_mort + broiler_mort),
                 "eggs_collected": _num(raw.get("eggs_collected"), int),
                 "hours_worked": _num(raw.get("hours_worked")),
                 "shelter1_moved": _bool(raw.get("shelter1_moved")),
@@ -102,13 +110,17 @@ def compute(records):
         day = by_date.setdefault(r["work_date"], {
             "date": r["work_date"], "feed_lbs": 0.0,
             "broiler_feed_lbs": 0.0, "layer_feed_lbs": 0.0,
-            "chicks_died": 0, "eggs_collected": 0, "hours_worked": 0.0,
+            "chicks_died": 0, "layer_mortality_count": 0,
+            "broiler_mortality_count": 0,
+            "eggs_collected": 0, "hours_worked": 0.0,
             "shelter1_moved": 0, "shelter2_moved": 0, "reporters": set(),
         })
         day["broiler_feed_lbs"] += r["broiler_feed_lbs"]
         day["layer_feed_lbs"] += r["layer_feed_lbs"]
         day["feed_lbs"] = day["broiler_feed_lbs"] + day["layer_feed_lbs"]
-        day["chicks_died"] += r["chicks_died"]
+        day["layer_mortality_count"] += r["layer_mortality_count"]
+        day["broiler_mortality_count"] += r["broiler_mortality_count"]
+        day["chicks_died"] = day["layer_mortality_count"] + day["broiler_mortality_count"]
         day["eggs_collected"] += r["eggs_collected"]
         day["hours_worked"] += r["hours_worked"]
         day["shelter1_moved"] += int(r["shelter1_moved"])
@@ -124,6 +136,8 @@ def compute(records):
             "broiler_feed_lbs": round(day["broiler_feed_lbs"], 2),
             "layer_feed_lbs": round(day["layer_feed_lbs"], 2),
             "chicks_died": day["chicks_died"],
+            "layer_mortality_count": day["layer_mortality_count"],
+            "broiler_mortality_count": day["broiler_mortality_count"],
             "eggs_collected": day["eggs_collected"],
             "hours_worked": round(day["hours_worked"], 2),
             "shelter1_moved": day["shelter1_moved"] > 0,
@@ -136,6 +150,8 @@ def compute(records):
     n = len(daily)
     total_feed = sum(d["feed_lbs"] for d in daily)
     total_deaths = sum(d["chicks_died"] for d in daily)
+    layer_mortality = sum(d["layer_mortality_count"] for d in daily)
+    broiler_mortality = sum(d["broiler_mortality_count"] for d in daily)
     total_eggs = sum(d["eggs_collected"] for d in daily)
     total_hours = sum(d["hours_worked"] for d in daily)
     shelter1_moves = sum(d["shelter1_moved"] for d in daily)
@@ -152,6 +168,8 @@ def compute(records):
         "broiler_feed_avg_7d": round(broiler_avg_7d, 2),
         "layer_feed_avg_7d": round(layer_avg_7d, 2),
         "chicks_died_total": total_deaths,
+        "layer_mortality_total": layer_mortality,
+        "broiler_mortality_total": broiler_mortality,
         "eggs_collected_total": total_eggs,
         "hours_worked_total": round(total_hours, 2),
         "shelter1_moves": shelter1_moves,
@@ -194,7 +212,9 @@ def render(stats, daily):
              "last 7 reported days"),
         card("Total Feed", "%s lbs" % format(stats["feed_lbs_total"], ",.2f"),
              "broiler + layer · %s lbs/day" % format(stats["feed_lbs_avg"], ",.2f")),
-        card("Chicks Died", format(stats["chicks_died_total"], ","),
+        card("Layer Mortality Count", format(stats["layer_mortality_total"], ","),
+             "total reported"),
+        card("Broiler Mortality Count", format(stats["broiler_mortality_total"], ","),
              "total reported"),
         card("Eggs Collected", format(stats["eggs_collected_total"], ","),
              "%s/day" % format(stats["eggs_avg"], ",.1f")),
@@ -213,11 +233,12 @@ def render(stats, daily):
             moved.append("2")
         shelter_label = "+".join(moved) if moved else "—"
         rows.append(
-            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
                 html_mod.escape(d["date"]),
                 format(d["broiler_feed_lbs"], ",.2f"),
                 format(d["layer_feed_lbs"], ",.2f"),
-                format(d["chicks_died"], ","),
+                format(d["layer_mortality_count"], ","),
+                format(d["broiler_mortality_count"], ","),
                 format(d["eggs_collected"], ","),
                 format(d["hours_worked"], ",.2f"),
                 html_mod.escape(shelter_label),
@@ -238,7 +259,8 @@ def render(stats, daily):
         '\n'.join('    ' + c for c in cards),
         '  </div>',
         '  <table class="prod-table">',
-        '    <thead><tr><th>Date</th><th>Broiler (lbs)</th><th>Layer (lbs)</th><th>Deaths</th>'
+        '    <thead><tr><th>Date</th><th>Broiler (lbs)</th><th>Layer (lbs)</th>'
+        '<th>Layer Mort</th><th>Broiler Mort</th>'
         '<th>Eggs</th><th>Hours</th><th>Shelters</th><th>Feed/doz</th></tr></thead>',
         '    <tbody>',
         '\n'.join('      ' + r for r in rows),
