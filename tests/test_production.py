@@ -102,6 +102,7 @@ class ProductionTests(unittest.TestCase):
         self.assertIn("-$46.45", result["html"])
         self.assertNotIn("Feed per Dozen Eggs", result["html"])
         self.assertNotIn("Eggs per Hour", result["html"])
+        self.assertNotIn("<th>Feed/doz</th>", result["html"])
 
     def test_empty_state(self):
         empty = os.path.join(self.tmp.name, "empty.csv")

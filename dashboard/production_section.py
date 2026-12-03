@@ -244,7 +244,7 @@ def render(stats, daily):
             moved.append("2")
         shelter_label = "+".join(moved) if moved else "—"
         rows.append(
-            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
                 html_mod.escape(d["date"]),
                 format(d["broiler_feed_lbs"], ",.2f"),
                 format(d["layer_feed_lbs"], ",.2f"),
@@ -253,7 +253,6 @@ def render(stats, daily):
                 format(d["eggs_collected"], ","),
                 format(d["hours_worked"], ",.2f"),
                 html_mod.escape(shelter_label),
-                format(d["feed_lbs_per_dozen"], ".2f"),
             )
         )
 
@@ -272,7 +271,7 @@ def render(stats, daily):
         '  <table class="prod-table">',
         '    <thead><tr><th>Date</th><th>Broiler (lbs)</th><th>Layer (lbs)</th>'
         '<th>Layer Mort</th><th>Broiler Mort</th>'
-        '<th>Eggs</th><th>Hours</th><th>Shelters</th><th>Feed/doz</th></tr></thead>',
+        '<th>Eggs</th><th>Hours</th><th>Shelters</th></tr></thead>',
         '    <tbody>',
         '\n'.join('      ' + r for r in rows),
         '    </tbody>',
