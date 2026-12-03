@@ -41,6 +41,12 @@ update public.daily_production
   set broiler_feed_lbs = feed_lbs
   where broiler_feed_lbs = 0 and feed_lbs > 0;
 
+-- Existing projects: legacy columns are no longer submitted by the PWA, so
+-- they need defaults or inserts fail with a NOT NULL violation.
+alter table public.daily_production
+  alter column feed_lbs set default 0,
+  alter column chicks_died set default 0;
+
 -- One-time migration: legacy single mortality count becomes broiler mortality.
 alter table public.daily_production
   add column if not exists layer_mortality_count integer not null default 0 check (layer_mortality_count >= 0),

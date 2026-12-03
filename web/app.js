@@ -219,6 +219,10 @@
       layer_feed_lbs: entry.layer_feed_lbs,
       layer_mortality_count: entry.layer_mortality_count,
       broiler_mortality_count: entry.broiler_mortality_count,
+      // Legacy NOT NULL columns still exist in the database and have no default
+      // on older deployments, so keep sending derived values for compatibility.
+      feed_lbs: entry.broiler_feed_lbs + entry.layer_feed_lbs,
+      chicks_died: entry.layer_mortality_count + entry.broiler_mortality_count,
       eggs_collected: entry.eggs_collected,
       hours_worked: entry.hours_worked,
       shelter1_moved: entry.shelter1_moved,
