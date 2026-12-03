@@ -182,9 +182,12 @@ def merge_audit(existing, incoming):
 
 def poll_once(cfg):
     state = load_state(cfg["state_file"])
-    # utc_stamp(hours) subtracts hours, so a positive value is a past lookback.
-    since_daily = state.get("daily_watermark") or utc_stamp(cfg["lookback_hours"])
-    since_audit = state.get("audit_watermark") or utc_stamp(cfg["lookback_hours"])
+    # Always re-scan a rolling window instead of advancing a watermark. A
+    # watermark can get ahead of a legitimately older row (e.g. after a test
+    # row is deleted), which would skip that row forever. merge_daily() and
+    # merge_audit() are idempotent, so re-fetching is harmless.
+    since_daily = utc_stamp(cfg["lookback_hours"])
+    since_audit = utc_stamp(cfg["lookback_hours"])
 
     daily_rows = fetch_table(cfg, "daily_production", "updated_at", since_daily)
     audit_rows = fetch_table(cfg, "production_audit", "event_at", since_audit)
