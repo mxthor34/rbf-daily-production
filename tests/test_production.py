@@ -16,14 +16,16 @@ import poll_submissions as bridge  # noqa: E402
 SAMPLE = [
     {
         "record_id": "r1", "farm": "RBF", "work_date": "2026-12-01",
-        "employee_code": "E1", "feed_lbs": "120.5", "chicks_died": "3",
+        "employee_code": "E1", "feed_lbs": "120.5",
+        "broiler_feed_lbs": "120.5", "layer_feed_lbs": "0", "chicks_died": "3",
         "eggs_collected": "360", "hours_worked": "8", "version": "1",
         "shelter1_moved": False, "shelter2_moved": False,
         "updated_at": "2026-12-01T18:00:00Z",
     },
     {
         "record_id": "r2", "farm": "RBF", "work_date": "2026-12-02",
-        "employee_code": "E2", "feed_lbs": "130", "chicks_died": "2",
+        "employee_code": "E2", "feed_lbs": "130",
+        "broiler_feed_lbs": "100", "layer_feed_lbs": "30", "chicks_died": "2",
         "eggs_collected": "480", "hours_worked": "9.5", "version": "1",
         "shelter1_moved": True, "shelter2_moved": True,
         "updated_at": "2026-12-02T18:00:00Z",
@@ -31,7 +33,8 @@ SAMPLE = [
     {
         # correction to r1, higher version must supersede the original
         "record_id": "r1", "farm": "RBF", "work_date": "2026-12-01",
-        "employee_code": "E1", "feed_lbs": "100", "chicks_died": "3",
+        "employee_code": "E1", "feed_lbs": "100",
+        "broiler_feed_lbs": "100", "layer_feed_lbs": "0", "chicks_died": "3",
         "eggs_collected": "360", "hours_worked": "8", "version": "2",
         "shelter1_moved": True, "shelter2_moved": False,
         "updated_at": "2026-12-02T09:00:00Z",
@@ -71,6 +74,8 @@ class ProductionTests(unittest.TestCase):
         stats = result["json"]["stats"]
         self.assertEqual(stats["days_reported"], 2)
         self.assertEqual(stats["feed_lbs_total"], 230.0)
+        self.assertEqual(stats["broiler_feed_avg_7d"], 100.0)
+        self.assertEqual(stats["layer_feed_avg_7d"], 15.0)
         self.assertEqual(stats["chicks_died_total"], 5)
         self.assertEqual(stats["eggs_collected_total"], 840)
         self.assertEqual(stats["hours_worked_total"], 17.5)
@@ -81,6 +86,8 @@ class ProductionTests(unittest.TestCase):
         self.assertIn("230.00", result["html"])
         self.assertIn("840", result["html"])
         self.assertIn("1+2", result["html"])
+        self.assertIn("Broiler Feed (Avg)", result["html"])
+        self.assertIn("Layer Feed (Avg)", result["html"])
 
     def test_empty_state(self):
         empty = os.path.join(self.tmp.name, "empty.csv")

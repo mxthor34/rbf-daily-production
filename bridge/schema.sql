@@ -8,7 +8,9 @@ create table if not exists public.daily_production (
   farm           text not null default 'RBF',
   work_date      date not null,
   employee_code  text not null,
-  feed_lbs       numeric(10,2) not null check (feed_lbs >= 0),
+  feed_lbs       numeric(10,2) not null default 0 check (feed_lbs >= 0), -- legacy, no longer submitted
+  broiler_feed_lbs numeric(10,2) not null default 0 check (broiler_feed_lbs >= 0),
+  layer_feed_lbs   numeric(10,2) not null default 0 check (layer_feed_lbs >= 0),
   chicks_died    integer not null check (chicks_died >= 0),
   eggs_collected integer not null check (eggs_collected >= 0),
   hours_worked   numeric(6,2) not null check (hours_worked >= 0),
@@ -26,6 +28,16 @@ create index if not exists daily_production_updated_at_idx
 alter table public.daily_production
   add column if not exists shelter1_moved boolean not null default false,
   add column if not exists shelter2_moved boolean not null default false;
+
+-- Split feed into broiler and layer totals without rebuilding the table.
+alter table public.daily_production
+  add column if not exists broiler_feed_lbs numeric(10,2) not null default 0 check (broiler_feed_lbs >= 0),
+  add column if not exists layer_feed_lbs numeric(10,2) not null default 0 check (layer_feed_lbs >= 0);
+
+-- One-time migration: legacy single-feed rows become broiler feed.
+update public.daily_production
+  set broiler_feed_lbs = feed_lbs
+  where broiler_feed_lbs = 0 and feed_lbs > 0;
 
 -- Append-only: written only by the trigger below.
 create table if not exists public.production_audit (

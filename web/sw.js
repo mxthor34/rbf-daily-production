@@ -6,7 +6,7 @@
  * left untouched (non-GET requests and cross-origin URLs are never handled).
  */
 
-const CACHE_VERSION = 'rbf-daily-v3';
+const CACHE_VERSION = 'rbf-daily-v4';
 const SHELL = [
   './',
   './index.html',

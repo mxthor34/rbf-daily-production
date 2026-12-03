@@ -73,10 +73,17 @@
 
         <div class="field-grid">
           <div class="field">
-            <label for="feedLbs">Feed used (lbs)</label>
-            <input id="feedLbs" name="feedLbs" type="number" inputmode="decimal" min="0" max="50000" step="any" placeholder="0" aria-describedby="feedLbsError" required>
+            <label for="broilerFeedLbs">Broiler Feed Used:</label>
+            <input id="broilerFeedLbs" name="broilerFeedLbs" type="number" inputmode="decimal" min="0" max="50000" step="any" placeholder="0" aria-describedby="broilerFeedLbsError" required>
             <p class="field-hint">0 – 50,000 lbs</p>
-            <p class="field-error" id="feedLbsError" hidden></p>
+            <p class="field-error" id="broilerFeedLbsError" hidden></p>
+          </div>
+
+          <div class="field">
+            <label for="layerFeedLbs">Layer Feed Used:</label>
+            <input id="layerFeedLbs" name="layerFeedLbs" type="number" inputmode="decimal" min="0" max="50000" step="any" placeholder="0" aria-describedby="layerFeedLbsError" required>
+            <p class="field-hint">0 – 50,000 lbs</p>
+            <p class="field-error" id="layerFeedLbsError" hidden></p>
           </div>
 
           <div class="field">
