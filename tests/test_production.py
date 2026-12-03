@@ -98,6 +98,7 @@ class ProductionTests(unittest.TestCase):
         self.assertIn("Layer Mortality Count", result["html"])
         self.assertIn("Broiler Mortality Count", result["html"])
         self.assertIn("Eggs Collected (Avg)", result["html"])
+        self.assertIn("Avg Hours Worked", result["html"])
         self.assertIn("Avg Layer Cash Per Day", result["html"])
         self.assertIn("-$46.45", result["html"])
         self.assertNotIn("Feed per Dozen Eggs", result["html"])
