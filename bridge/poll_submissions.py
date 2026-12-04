@@ -38,7 +38,9 @@ ENV_CONFIG = {
     "supabase_anon_key": "RBF_SUPABASE_ANON_KEY",
     "output_dir": "RBF_OUTPUT_DIR",
     "state_file": "RBF_STATE_FILE",
+    "bridge_token": "RBF_BRIDGE_TOKEN",
 }
+REQUIRED_CONFIG = [k for k in ENV_CONFIG if k != "bridge_token"]
 
 
 def load_config(path=CONFIG_PATH):
@@ -51,7 +53,7 @@ def load_config(path=CONFIG_PATH):
     for key, env in ENV_CONFIG.items():
         if os.environ.get(env):
             cfg[key] = os.environ[env]
-    if not all(cfg.get(k) for k in ENV_CONFIG):
+    if not all(cfg.get(k) for k in REQUIRED_CONFIG):
         raise SystemExit(
             "Missing config.json or environment variables. Set RBF_SUPABASE_URL, "
             "RBF_SUPABASE_ANON_KEY, RBF_OUTPUT_DIR and RBF_STATE_FILE."
@@ -88,6 +90,10 @@ def fetch_table(cfg, table, time_col, since):
         "Authorization": "Bearer " + cfg["supabase_anon_key"],
         "Accept": "application/json",
     }
+    # Anon clients can no longer read production rows; the bridge presents a
+    # server-side token that RLS checks before returning anything.
+    if cfg.get("bridge_token"):
+        headers["x-bridge-token"] = cfg["bridge_token"]
     rows, offset = [], 0
     while True:
         params = {

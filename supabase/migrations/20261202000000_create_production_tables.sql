@@ -135,10 +135,17 @@ drop policy if exists "rbf prod update all" on public.daily_production;
 create policy "rbf prod update all" on public.daily_production
   for update to public using (true) with check (true);
 
+-- Reads require a server-side token. Replace REPLACE_WITH_BRIDGE_TOKEN with a
+-- random secret before running this on a new project, and set the same value
+-- as RBF_BRIDGE_TOKEN for the bridge. The public PWA anon key cannot read rows.
 drop policy if exists "rbf prod select all" on public.daily_production;
-create policy "rbf prod select all" on public.daily_production
-  for select to public using (true);
+create policy "rbf bridge read daily" on public.daily_production
+  for select to anon using (
+    current_setting('request.headers', true)::json->>'x-bridge-token' = 'REPLACE_WITH_BRIDGE_TOKEN'
+  );
 
 drop policy if exists "rbf audit select all" on public.production_audit;
-create policy "rbf audit select all" on public.production_audit
-  for select to public using (true);
+create policy "rbf bridge read audit" on public.production_audit
+  for select to anon using (
+    current_setting('request.headers', true)::json->>'x-bridge-token' = 'REPLACE_WITH_BRIDGE_TOKEN'
+  );

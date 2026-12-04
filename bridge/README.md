@@ -45,6 +45,14 @@ from `watch_dashboards.sh` on each pass.
 - **Fail-safe:** on a network/API error the bridge exits non-zero and leaves the
   CSVs and watermark untouched; the next run retries.
 
+## Bridge read token
+
+The public anon key is in the PWA and cannot be kept secret, so anon SELECT is
+restricted by RLS to requests carrying `x-bridge-token`. Generate a token and
+set it both in Supabase (policy `rbf bridge read daily` / `rbf bridge read
+audit`) and in the bridge via `RBF_BRIDGE_TOKEN` or `bridge/config.json`.
+Without the token, anon reads return an empty array.
+
 ## Security notes
 
 - The anon key is designed to be public in a client app. Protection comes from
