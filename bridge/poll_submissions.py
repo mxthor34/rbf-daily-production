@@ -33,19 +33,33 @@ DAY_FILE = "production_daily.csv"
 AUDIT_FILE = "production_audit.csv"
 
 
+ENV_CONFIG = {
+    "supabase_url": "RBF_SUPABASE_URL",
+    "supabase_anon_key": "RBF_SUPABASE_ANON_KEY",
+    "output_dir": "RBF_OUTPUT_DIR",
+    "state_file": "RBF_STATE_FILE",
+}
+
+
 def load_config(path=CONFIG_PATH):
-    if not os.path.exists(path):
+    cfg = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    # Environment variables win over config.json so the same code works on a
+    # host, in a container, or in a fresh clone without local secrets.
+    for key, env in ENV_CONFIG.items():
+        if os.environ.get(env):
+            cfg[key] = os.environ[env]
+    if not all(cfg.get(k) for k in ENV_CONFIG):
         raise SystemExit(
-            "Missing config.json. Copy bridge/config.example.json to config.json "
-            "and fill in the Supabase URL and anon key."
+            "Missing config.json or environment variables. Set RBF_SUPABASE_URL, "
+            "RBF_SUPABASE_ANON_KEY, RBF_OUTPUT_DIR and RBF_STATE_FILE."
         )
-    with open(path, encoding="utf-8") as f:
-        cfg = json.load(f)
-    for key in ("supabase_url", "supabase_anon_key", "output_dir", "state_file"):
-        if not cfg.get(key):
-            raise SystemExit("config.json is missing required key: " + key)
-    cfg["page_size"] = int(cfg.get("page_size", 1000))
-    cfg["lookback_hours"] = int(cfg.get("lookback_hours", 720))
+    cfg["page_size"] = int(os.environ.get("RBF_PAGE_SIZE") or cfg.get("page_size", 1000))
+    cfg["lookback_hours"] = int(
+        os.environ.get("RBF_LOOKBACK_HOURS") or cfg.get("lookback_hours", 720)
+    )
     return cfg
 
 
