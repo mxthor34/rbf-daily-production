@@ -3,6 +3,9 @@ name: Deploy RBF PWA to GitHub Pages
 on:
   push:
     branches: [master, main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
