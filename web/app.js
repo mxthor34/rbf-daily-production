@@ -468,8 +468,7 @@
         headers: {
           'apikey': cfg.key,
           'Authorization': 'Bearer ' + cfg.key,
-          'Content-Type': 'application/json',
-          'Prefer': 'resolution=merge-duplicates,return=minimal'
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify(pending.map(toApiRecord))
       });
