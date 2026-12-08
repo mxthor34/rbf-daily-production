@@ -176,6 +176,10 @@ drop policy if exists "rbf bridge read daily" on public.daily_production;
 create policy "rbf bridge read daily" on public.daily_production
   for select to anon using (public.bridge_token_ok());
 
+-- Older setups had a permissive audit SELECT policy; the bridge token is the
+-- only way an anon client may read audit rows.
+drop policy if exists "anon read production audit" on public.production_audit;
+
 drop policy if exists "rbf bridge read audit" on public.production_audit;
 create policy "rbf bridge read audit" on public.production_audit
   for select to anon using (public.bridge_token_ok());

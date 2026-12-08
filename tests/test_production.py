@@ -56,7 +56,8 @@ class ProductionTests(unittest.TestCase):
         sql = open(os.path.join(ROOT, "supabase/migrations/20261202000000_create_production_tables.sql"), encoding="utf-8").read()
         for token in ("validate_production_row", "daily_production_row_validation",
                       "bridge_token_ok", "revoke all on public._token_rotation",
-                      "Hours worked out of range"):
+                      "Hours worked out of range",
+                      "anon read production audit"):
             self.assertIn(token, sql)
 
     def setUp(self):
