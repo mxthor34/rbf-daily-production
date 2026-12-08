@@ -24,7 +24,7 @@ change and [bridge/README.md](bridge/README.md) for cloud setup and polling.
 ## Status
 
 - [x] Repo scaffold
-- [x] Cloud schema + audit trigger (`bridge/schema.sql`)
+- [x] Cloud schema + audit trigger (`supabase/migrations/20261202000000_create_production_tables.sql`)
 - [x] Poller -> local CSVs (`bridge/poll_submissions.py`)
 - [x] Dashboard section module + generator integration
 - [x] PWA submission front end (`web/`)

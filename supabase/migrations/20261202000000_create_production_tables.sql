@@ -135,17 +135,47 @@ drop policy if exists "rbf prod update all" on public.daily_production;
 create policy "rbf prod update all" on public.daily_production
   for update to public using (true) with check (true);
 
--- Reads require a server-side token. Replace REPLACE_WITH_BRIDGE_TOKEN with a
--- random secret before running this on a new project, and set the same value
--- as RBF_BRIDGE_TOKEN for the bridge. The public PWA anon key cannot read rows.
-drop policy if exists "rbf prod select all" on public.daily_production;
-create policy "rbf bridge read daily" on public.daily_production
-  for select to anon using (
-    current_setting('request.headers', true)::json->>'x-bridge-token' = 'REPLACE_WITH_BRIDGE_TOKEN'
-  );
+-- Server-side validation: client-side bounds are bypassable via direct REST.
+create or replace function public.validate_production_row()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.employee_code is null or length(btrim(new.employee_code)) not between 1 and 64 then
+    raise exception 'Employee code must be 1-64 characters';
+  end if;
+  if new.work_date is null or new.work_date < date '2020-01-01'
+     or new.work_date > current_date + 1 then
+    raise exception 'Work date is out of range';
+  end if;
+  if new.broiler_feed_lbs < 0 or new.broiler_feed_lbs > 50000 then raise exception 'Broiler feed out of range'; end if;
+  if new.layer_feed_lbs < 0 or new.layer_feed_lbs > 50000 then raise exception 'Layer feed out of range'; end if;
+  if new.layer_mortality_count < 0 or new.layer_mortality_count > 100000 then raise exception 'Layer mortality out of range'; end if;
+  if new.broiler_mortality_count < 0 or new.broiler_mortality_count > 100000 then raise exception 'Broiler mortality out of range'; end if;
+  if new.eggs_collected < 0 or new.eggs_collected > 500000 then raise exception 'Eggs collected out of range'; end if;
+  if new.hours_worked < 0 or new.hours_worked > 24 then raise exception 'Hours worked out of range'; end if;
+  if new.version is null or new.version < 1 or new.version > 1000000 then raise exception 'Version out of range'; end if;
+  return new;
+end;
+$$;
+drop trigger if exists daily_production_row_validation on public.daily_production;
+create trigger daily_production_row_validation
+before insert or update on public.daily_production
+for each row execute function public.validate_production_row();
 
-drop policy if exists "rbf audit select all" on public.production_audit;
+-- Reads require a server-side token. Store one random 64-hex token in this
+-- table during setup (never commit it) and set RBF_BRIDGE_TOKEN to the same
+-- value. SECURITY DEFINER keeps the table itself unreadable by anon clients.
+create table if not exists public._token_rotation (token text not null);
+create or replace function public.bridge_token_ok()
+returns boolean language sql stable security definer set search_path = public as $$
+  select current_setting('request.headers', true)::json->>'x-bridge-token'
+    = (select token from public._token_rotation limit 1);
+$$;
+revoke all on public._token_rotation from anon, authenticated;
+
+drop policy if exists "rbf bridge read daily" on public.daily_production;
+create policy "rbf bridge read daily" on public.daily_production
+  for select to anon using (public.bridge_token_ok());
+
+drop policy if exists "rbf bridge read audit" on public.production_audit;
 create policy "rbf bridge read audit" on public.production_audit
-  for select to anon using (
-    current_setting('request.headers', true)::json->>'x-bridge-token' = 'REPLACE_WITH_BRIDGE_TOKEN'
-  );
+  for select to anon using (public.bridge_token_ok());

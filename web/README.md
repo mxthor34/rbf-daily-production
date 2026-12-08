@@ -41,8 +41,8 @@ Static, no-build Progressive Web App for Rogue Branch Farm daily production entr
 - All entries are stored in one versioned localStorage key: `rbf.dailyProduction.v1` → `{ schema: 1, entries: [...], lastSyncAt }`.
 - An entry stores the API fields plus local-only metadata. Every entry whose status is `pending` or `failed` is part of the queue; `synced` entries remain in the local "Recent entries" history.
 - Saving or editing an entry queues it immediately. Sync sends **all** queued entries as one JSON **array** via `POST ${SUPABASE_URL}/rest/v1/daily_production` with the `apikey`, `Authorization: Bearer …`, `Content-Type: application/json`, and `Prefer: resolution=merge-duplicates,return=minimal` headers.
-- On any 2xx response, queued entries are marked `synced` and `lastSyncAt` is recorded. On an error or network failure, entries stay in the queue as `failed` with the last error shown, and are retried automatically on the `online` event, every 60 seconds while the page is open, or when **Sync now** is tapped.
-- Editing reuses the same `record_id`, sets `version` to the previous version + 1, refreshes `updated_at`, and re-queues the entry. The server's `merge-duplicates` preference applies the new version by `record_id`.
+- Sync first tries an idempotent upsert on `(work_date, employee_code)` and falls back to a plain insert if RLS rejects the upsert. After an ambiguous result (lost response, 409, 5xx, 429, stale version), rows are reconciled by re-fetching from the server; retries are capped, and **Sync now** / an `online` event resets the cap so nothing stays permanently failed.
+- Editing reuses the same `record_id`, sets `version` to the previous version + 1, refreshes `updated_at`, and re-queues the entry. The higher `version` wins on conflict; the record ID is not used as the conflict target.
 - Validation enforces required fields, non-negative numbers with sensible upper bounds, and one entry per employee per date on this device (the app directs you to edit an existing entry instead of duplicating it).
 
 ## Employee code and audit

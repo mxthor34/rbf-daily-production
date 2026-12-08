@@ -19,8 +19,8 @@ and `master`.
 ## 2. Apply the database schema
 
 **Simplest:** in the Supabase SQL Editor, paste the contents of
-`bridge/schema.sql` (identical to
-`supabase/migrations/20261202000000_create_production_tables.sql`) and run it.
+`supabase/migrations/20261202000000_create_production_tables.sql`.
+`bridge/schema.sql` is only a pointer to that file, not a second copy.
 
 **If your Supabase project's GitHub integration is linked to this repo:** the
 migration in `supabase/migrations/` will be applied on push. Check the
@@ -83,7 +83,7 @@ so no extra scheduler is needed.
 | Symptom | Check |
 |---|---|
 | PWA shows "Configuration missing" | Secrets not set in GitHub, or Pages workflow did not run |
-| POST rejected (401/403) | Anon key value, or RLS policies from `schema.sql` |
+| POST rejected (401/403) | Anon key value, or RLS policies from the migration |
 | Dashboard not updating | `systemctl --user status dashboards.service`, and `bridge/config.json` exists |
 | Edit rejected as stale | Another device submitted a higher `version` for the same record |
 | PWA looks stale after a code change | Bump `CACHE_VERSION` in `web/sw.js` |

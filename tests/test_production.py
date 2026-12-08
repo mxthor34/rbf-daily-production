@@ -52,6 +52,13 @@ SAMPLE = [
 
 
 class ProductionTests(unittest.TestCase):
+    def test_schema_has_server_validation_and_token_guard(self):
+        sql = open(os.path.join(ROOT, "supabase/migrations/20261202000000_create_production_tables.sql"), encoding="utf-8").read()
+        for token in ("validate_production_row", "daily_production_row_validation",
+                      "bridge_token_ok", "revoke all on public._token_rotation",
+                      "Hours worked out of range"):
+            self.assertIn(token, sql)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.csv = os.path.join(self.tmp.name, "production_daily.csv")

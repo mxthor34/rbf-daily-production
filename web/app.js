@@ -20,6 +20,16 @@
   const FARM = 'RBF';
   const RETRY_INTERVAL_MS = 60 * 1000; // periodic retry while the page is open
 
+  // Upsert on the same unique constraint the server enforces so that a retry
+  // after a lost response updates the existing row instead of hitting the
+  // unique (work_date, employee_code) constraint forever. Some Supabase
+  // projects reject upserts under RLS, so plain insert remains a fallback and
+  // ambiguous results are reconciled by re-reading the rows.
+  const UPSERT_PREFER = 'resolution=merge-duplicates,return=minimal';
+  const CONFLICT_QUERY = 'on_conflict=work_date,employee_code';
+  const MAX_AUTO_ATTEMPTS = 4; // surface a clear resolution after this many tries
+  const RECONCILE_LIMIT = 25;  // max distinct person/day pairs checked per retry
+
   // Sensible upper bounds, mirrored by the min/max attributes in index.html.
   const LIMITS = {
     broiler_feed_lbs: 50000,
@@ -425,14 +435,191 @@
   }
 
   // ---------- Sync -------------------------------------------------------
-  function markFailed(keys, message) {
+  function pairKey(workDate, employeeCode) {
+    return workDate + '|' + String(employeeCode).toLowerCase();
+  }
+
+  // Response bodies can contain SQL/RLS internals. Read them for the console
+  // only — the user-visible message is always generic plus the HTTP status.
+  async function responseDetail(response) {
+    try {
+      return (await response.text()) || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  // RLS/permission denials (or an unreadable/conflicted row) mean the server
+  // did not let us see or change the data; they are not safe to treat as proof
+  // that a queued submission was never received.
+  function isPermissionError(status, detail) {
+    return status === 401 || status === 403 || status === 42501 ||
+      /row-level security|permission denied|insufficient_privilege/i.test(detail || '');
+  }
+
+  // A rejected upsert (and some invalid on_conflict targets) should fall back
+  // to the original plain-insert path rather than blocking submissions.
+  function shouldFallBack(status, detail) {
+    return isPermissionError(status, detail) ||
+      /on_conflict|conflict target|no unique constraint/i.test(detail || '');
+  }
+
+  // These failures are ambiguous: the POST may have committed before the
+  // response was lost, so a blind retry could hit the person/day constraint.
+  function isAmbiguous(status) {
+    return status === 0 || status === 408 || status === 409 ||
+      status === 429 || status >= 500;
+  }
+
+  // A rejected conflict (including the server's stale-version guard) may mean
+  // another copy already won; re-read before deciding an entry failed.
+  function needsReconciliation(status, detail) {
+    return isAmbiguous(status) ||
+      /stale submission version|duplicate key/i.test(detail || '');
+  }
+
+  function httpMessage(status) {
+    return 'Sync failed (HTTP ' + status + ') — entries kept for retry.';
+  }
+
+  function markSynced(keys) {
+    const now = new Date().toISOString();
     state.entries.forEach(entry => {
       if (!keys.has(entryKey(entry))) return; // edited during the request: leave it alone
-      entry.status = 'failed';
-      entry.attempts = (entry.attempts || 0) + 1;
-      entry.lastError = message;
+      entry.status = 'synced';
+      entry.syncedAt = now;
+      entry.lastError = '';
+      entry.attempts = 0;
+    });
+    state.lastSyncAt = now;
+    saveState();
+    return now;
+  }
+
+  function markRetryable(keys, message, transient) {
+    state.entries.forEach(entry => {
+      if (!keys.has(entryKey(entry))) return; // edited during the request: leave it alone
+      const attempts = Math.min((entry.attempts || 0) + 1, MAX_AUTO_ATTEMPTS);
+      entry.attempts = attempts;
+      if (transient && attempts < MAX_AUTO_ATTEMPTS) {
+        // Transient errors stay visibly queued and keep retrying in the
+        // background; only repeated failures escalate to "Failed".
+        entry.status = 'pending';
+        entry.lastError = message;
+      } else {
+        entry.status = 'failed';
+        entry.lastError = message + (transient
+          ? ' Automatic retries stopped — tap Sync now to try again.'
+          : ' Tap Sync now to retry after fixing the issue.');
+      }
     });
     saveState();
+  }
+
+  function resetFailedEntries() {
+    let changed = false;
+    state.entries.forEach(entry => {
+      if (entry.status !== 'failed') return;
+      entry.status = 'pending';
+      entry.attempts = 0;
+      entry.lastError = '';
+      changed = true;
+    });
+    if (changed) saveState();
+  }
+
+  // Best-effort re-read after an ambiguous result. Reads need the bridge token
+  // in some projects, so a denied/empty result is not fatal: the entries just
+  // stay queued for another bounded retry instead of being lost.
+  async function fetchRemoteRows(cfg, entries) {
+    const pairs = [];
+    const seen = {};
+    entries.forEach(entry => {
+      const key = pairKey(entry.work_date, entry.employee_code);
+      if (!seen[key]) { seen[key] = true; pairs.push(entry); }
+    });
+    const limited = pairs.slice(0, RECONCILE_LIMIT);
+    if (pairs.length > limited.length) {
+      console.warn('Reconciliation checked ' + limited.length + ' of ' +
+        pairs.length + ' queued person/day pairs.');
+    }
+
+    const rows = [];
+    const headers = {
+      'apikey': cfg.key,
+      'Authorization': 'Bearer ' + cfg.key,
+      'Accept': 'application/json'
+    };
+    for (let i = 0; i < limited.length; i++) {
+      const entry = limited[i];
+      const query = 'select=record_id,work_date,employee_code,version,updated_at' +
+        '&work_date=eq.' + encodeURIComponent(entry.work_date) +
+        '&employee_code=eq.' + encodeURIComponent(entry.employee_code) +
+        '&limit=1';
+      let response;
+      try {
+        response = await fetch(cfg.url + API_PATH + '?' + query, { headers: headers });
+      } catch (err) {
+        console.error('Could not re-check server rows (network error):', err);
+        break;
+      }
+      if (!response.ok) {
+        const detail = await responseDetail(response);
+        console.error('Could not re-check server rows (HTTP ' + response.status + '):', detail.slice(0, 2000));
+        // One denied read means all reads are denied; do not spam the server.
+        if (isPermissionError(response.status, detail)) break;
+        continue;
+      }
+      try {
+        const batch = await response.json();
+        if (Array.isArray(batch)) rows = rows.concat(batch);
+      } catch (err) {
+        console.error('Could not parse reconciliation response:', err);
+      }
+    }
+    return rows;
+  }
+
+  async function reconcile(keys, entries, cfg, message) {
+    let rows = [];
+    try {
+      rows = await fetchRemoteRows(cfg, entries);
+    } catch (err) {
+      console.error('Reconciliation failed:', err);
+    }
+    const byPair = {};
+    rows.forEach(row => {
+      byPair[pairKey(row.work_date, row.employee_code)] = row;
+    });
+
+    const confirmed = new Set();
+    const unresolved = new Set();
+    state.entries.forEach(entry => {
+      if (!keys.has(entryKey(entry))) return;
+      const remote = byPair[pairKey(entry.work_date, entry.employee_code)];
+      // Same record and at least this version means the lost response did
+      // land; re-sending it would only hit the unique constraint.
+      if (remote && remote.record_id === entry.record_id &&
+          Number(remote.version) >= entry.version) {
+        confirmed.add(entryKey(entry));
+      } else {
+        unresolved.add(entryKey(entry));
+      }
+    });
+    if (confirmed.size) markSynced(confirmed);
+    if (unresolved.size) markRetryable(unresolved, message, true);
+    return { confirmed: confirmed.size, unresolved: unresolved.size };
+  }
+
+  function postBatch(cfg, body, upsert) {
+    const url = cfg.url + API_PATH + (upsert ? '?' + CONFLICT_QUERY : '');
+    const headers = {
+      'apikey': cfg.key,
+      'Authorization': 'Bearer ' + cfg.key,
+      'Content-Type': 'application/json'
+    };
+    if (upsert) headers['Prefer'] = UPSERT_PREFER;
+    return fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body) });
   }
 
   async function syncQueue() {
@@ -461,45 +648,51 @@
 
     // Snapshot what we actually sent so concurrent edits are not overwritten.
     const sentKeys = new Set(pending.map(entryKey));
+    const body = pending.map(toApiRecord);
 
     try {
-      const response = await fetch(cfg.url + API_PATH, {
-        method: 'POST',
-        headers: {
-          'apikey': cfg.key,
-          'Authorization': 'Bearer ' + cfg.key,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(pending.map(toApiRecord))
-      });
+      // Idempotent upsert first: a retry after a lost response updates the
+      // existing (work_date, employee_code) row instead of failing on it.
+      let response = await postBatch(cfg, body, true);
+      let detail = await responseDetail(response);
+      if (!response.ok && shouldFallBack(response.status, detail)) {
+        // Keep the original plain-insert path for projects that reject the
+        // upsert under RLS; ambiguous failures are reconciled below.
+        response = await postBatch(cfg, body, false);
+        detail = await responseDetail(response);
+      }
 
       if (response.ok) { // any 2xx counts as success
-        const now = new Date().toISOString();
-        state.entries.forEach(entry => {
-          if (!sentKeys.has(entryKey(entry))) return;
-          entry.status = 'synced';
-          entry.syncedAt = now;
-          entry.lastError = '';
-          entry.attempts = 0;
-        });
-        state.lastSyncAt = now;
-        saveState();
+        const now = markSynced(sentKeys);
         statusMessage = 'Synced ' + pending.length + ' entr' + (pending.length === 1 ? 'y' : 'ies') +
           ' at ' + formatTimestamp(now);
         announce(statusMessage);
       } else {
-        let detail = '';
-        try { detail = (await response.text()).slice(0, 200); } catch (_) { /* empty body */ }
-        const message = 'Server rejected sync (HTTP ' + response.status + ')' + (detail ? ': ' + detail : '');
-        markFailed(sentKeys, message);
-        statusMessage = 'Sync failed — entries kept for retry';
-        announce(statusMessage + '. ' + message);
+        console.error('Supabase rejected sync (HTTP ' + response.status + '):', detail.slice(0, 2000));
+        const message = httpMessage(response.status);
+        let outcome;
+        if (needsReconciliation(response.status, detail)) {
+          outcome = await reconcile(sentKeys, pending, cfg, message);
+        } else {
+          markRetryable(sentKeys, message, false);
+          outcome = { confirmed: 0, unresolved: sentKeys.size };
+        }
+        statusMessage = outcome.confirmed && !outcome.unresolved
+          ? 'Reconciled ' + outcome.confirmed + ' entr' +
+            (outcome.confirmed === 1 ? 'y' : 'ies') + ' already on the server.'
+          : message;
+        announce(statusMessage);
       }
     } catch (err) {
-      const message = (err && err.message) ? err.message : 'Network error';
-      markFailed(sentKeys, message);
-      statusMessage = 'Sync failed — entries kept for retry';
-      announce(statusMessage + '. ' + message);
+      console.error('Sync request failed:', err);
+      const message = 'Sync failed — network error, entries kept for retry.';
+      // The POST may have committed before the connection dropped.
+      const outcome = await reconcile(sentKeys, pending, cfg, message);
+      statusMessage = outcome.confirmed && !outcome.unresolved
+        ? 'Reconciled ' + outcome.confirmed + ' entr' +
+          (outcome.confirmed === 1 ? 'y' : 'ies') + ' already on the server.'
+        : message;
+      announce(statusMessage);
     } finally {
       isSyncing = false;
       render();
@@ -625,7 +818,12 @@
     el.editExistingBtn.addEventListener('click', () => {
       if (el.editExistingBtn.dataset.id) startEdit(el.editExistingBtn.dataset.id);
     });
-    el.syncNowBtn.addEventListener('click', syncQueue);
+    el.syncNowBtn.addEventListener('click', () => {
+      // An explicit retry clears the automatic retry cap from earlier
+      // transient failures so no row stays permanently marked failed.
+      resetFailedEntries();
+      syncQueue();
+    });
 
     // Event delegation for the Edit buttons in Recent entries.
     el.entriesList.addEventListener('click', event => {
@@ -634,6 +832,9 @@
     });
 
     window.addEventListener('online', () => {
+      // A new connection is a fresh chance: un-cap entries that only failed
+      // because the network was down before.
+      resetFailedEntries();
       statusMessage = 'Back online — retrying sync';
       renderStatus();
       syncQueue();
