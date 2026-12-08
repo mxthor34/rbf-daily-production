@@ -24,9 +24,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - name: Generate config.js from repository secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          printf "window.RBF_CONFIG = { SUPABASE_URL: '%s', SUPABASE_ANON_KEY: '%s' };\n" \
-            '${{ secrets.SUPABASE_URL }}' '${{ secrets.SUPABASE_ANON_KEY }}' > web/config.js
+          jq -nc --arg url "$SUPABASE_URL" --arg key "$SUPABASE_ANON_KEY" \
+            '{ SUPABASE_URL: $url, SUPABASE_ANON_KEY: $key }' \
+            | sed 's/^/window.RBF_CONFIG = /; s/$/;/' > web/config.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
