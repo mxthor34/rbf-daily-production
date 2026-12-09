@@ -109,8 +109,8 @@ def fetch_table(cfg, table, time_col, since):
             with urllib.request.urlopen(req, timeout=30) as resp:
                 batch = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", "replace")[:500]
-            raise RuntimeError("Supabase %s returned HTTP %s: %s" % (table, exc.code, body))
+            # Raw Supabase bodies can contain SQL detail; keep them out of logs.
+            raise RuntimeError("Supabase %s returned HTTP %s" % (table, exc.code))
         except urllib.error.URLError as exc:
             raise RuntimeError("Could not reach Supabase: %s" % exc.reason)
         if not isinstance(batch, list):

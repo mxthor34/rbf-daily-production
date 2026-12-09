@@ -23,17 +23,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: Generate config.js from repository secrets
+      - name: Stage app files and generate config.js from repository secrets
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          # Publish only the runtime app shell, never docs or example configs.
+          site="_site"
+          rm -rf "$site"
+          mkdir -p "$site"
+          cp web/index.html web/app.js web/styles.css web/sw.js web/manifest.webmanifest "$site/"
           jq -nc --arg url "$SUPABASE_URL" --arg key "$SUPABASE_ANON_KEY" \
             '{ SUPABASE_URL: $url, SUPABASE_ANON_KEY: $key }' \
-            | sed 's/^/window.RBF_CONFIG = /; s/$/;/' > web/config.js
+            | sed 's/^/window.RBF_CONFIG = /; s/$/;/' > "$site/config.js"
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: _site
 
   deploy:
     needs: build
