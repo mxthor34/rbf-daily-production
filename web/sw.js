@@ -6,7 +6,7 @@
  * left untouched (non-GET requests and cross-origin URLs are never handled).
  */
 
-const CACHE_VERSION = 'rbf-daily-v9';
+const CACHE_VERSION = 'rbf-daily-v10';
 const CACHE_PREFIX = 'rbf-daily-';
 const SHELL = [
   './',
@@ -55,20 +55,7 @@ self.addEventListener('fetch', event => {
   // simply fails; app.js already handles a missing/empty config.js and keeps
   // entries queued until it is available again.
   if (/(^|\/)config\.js$/.test(url.pathname)) {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request, { cache: 'no-store' });
-        if (response && response.ok) {
-          const cache = await caches.open(CACHE_VERSION);
-          cache.put('config.js', response.clone()).catch(() => {});
-        }
-        return response;
-      } catch (error) {
-        // Offline: fall back to the last successfully fetched config.
-        const cache = await caches.open(CACHE_VERSION);
-        return (await cache.match('config.js')) || Response.error();
-      }
-    })());
+    event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
   }
 

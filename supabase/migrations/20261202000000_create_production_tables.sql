@@ -102,13 +102,30 @@ begin
   values (
     new.record_id,
     case when tg_op = 'INSERT' then 'insert' else 'update' end,
-    new.employee_code,
+    case when tg_op = 'INSERT' then new.employee_code else old.employee_code end,
     case when tg_op = 'INSERT' then null else to_jsonb(old) end,
     to_jsonb(new)
   );
   return new;
 end;
 $$;
+
+-- Identity fields are immutable after submission; corrections keep the
+-- original employee and work date so the audit trail cannot be forged.
+create or replace function public.protect_production_identity()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.employee_code is distinct from old.employee_code
+     or new.work_date is distinct from old.work_date then
+    raise exception 'Employee code and work date cannot be changed after submission';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists production_identity_guard on public.daily_production;
+create trigger production_identity_guard
+before update on public.daily_production
+for each row execute function public.protect_production_identity();
 
 drop trigger if exists daily_production_audit on public.daily_production;
 create trigger daily_production_audit
@@ -161,20 +178,22 @@ create trigger daily_production_row_validation
 before insert or update on public.daily_production
 for each row execute function public.validate_production_row();
 
--- Reads require a server-side token. Store one random 64-hex token in this
--- table during setup (never commit it) and set RBF_BRIDGE_TOKEN to the same
--- value. SECURITY DEFINER keeps the table itself unreadable by anon clients.
+-- Reads require a server-side token. Keep the checker in a schema that
+-- PostgREST does not expose, so anon cannot call it as an RPC token oracle.
 create table if not exists public._token_rotation (token text not null);
-create or replace function public.bridge_token_ok()
+alter table public._token_rotation enable row level security;
+create schema if not exists private;
+create or replace function private.bridge_token_ok()
 returns boolean language sql stable security definer set search_path = public as $$
   select current_setting('request.headers', true)::json->>'x-bridge-token'
     = (select token from public._token_rotation limit 1);
 $$;
-revoke all on public._token_rotation from anon, authenticated;
+grant usage on schema private to anon, authenticated;
+grant execute on function private.bridge_token_ok() to anon, authenticated;
 
 drop policy if exists "rbf bridge read daily" on public.daily_production;
 create policy "rbf bridge read daily" on public.daily_production
-  for select to anon using (public.bridge_token_ok());
+  for select to anon using (private.bridge_token_ok());
 
 -- Older setups had a permissive audit SELECT policy; the bridge token is the
 -- only way an anon client may read audit rows.
@@ -182,4 +201,4 @@ drop policy if exists "anon read production audit" on public.production_audit;
 
 drop policy if exists "rbf bridge read audit" on public.production_audit;
 create policy "rbf bridge read audit" on public.production_audit
-  for select to anon using (public.bridge_token_ok());
+  for select to anon using (private.bridge_token_ok());
