@@ -59,7 +59,7 @@ class ProductionTests(unittest.TestCase):
                       "anon read production audit",
                       "private.bridge_token_ok",
                       "production_identity_guard",
-                      "old.employee_code"):
+                      "old.employee_code", "set search_path = ''"):
             self.assertIn(token, sql)
 
     def setUp(self):

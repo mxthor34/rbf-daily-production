@@ -95,7 +95,7 @@ create or replace function public.log_production_change()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
   insert into public.production_audit (record_id, action, actor, old_values, new_values)
@@ -113,7 +113,7 @@ $$;
 -- Identity fields are immutable after submission; corrections keep the
 -- original employee and work date so the audit trail cannot be forged.
 create or replace function public.protect_production_identity()
-returns trigger language plpgsql set search_path = public as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
   if new.employee_code is distinct from old.employee_code
      or new.work_date is distinct from old.work_date then
@@ -154,7 +154,7 @@ create policy "rbf prod update all" on public.daily_production
 
 -- Server-side validation: client-side bounds are bypassable via direct REST.
 create or replace function public.validate_production_row()
-returns trigger language plpgsql set search_path = public as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
   if new.employee_code is null or length(btrim(new.employee_code)) not between 1 and 64 then
     raise exception 'Employee code must be 1-64 characters';
@@ -184,7 +184,7 @@ create table if not exists public._token_rotation (token text not null);
 alter table public._token_rotation enable row level security;
 create schema if not exists private;
 create or replace function private.bridge_token_ok()
-returns boolean language sql stable security definer set search_path = public as $$
+returns boolean language sql stable security definer set search_path = '' as $$
   select current_setting('request.headers', true)::json->>'x-bridge-token'
     = (select token from public._token_rotation limit 1);
 $$;
