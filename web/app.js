@@ -301,7 +301,7 @@
     NUMBER_FIELDS.forEach(f => {
       const raw = el[f.id].value.trim();
       if (raw === '') {
-        errors[f.id] = f.label + ' is required (enter 0 if none).';
+        values[f.key] = 0;
         return;
       }
       // Explicit non-negative patterns also reject exponent notation like 1e4.
@@ -433,17 +433,13 @@
       return;
     }
 
-    // One entry per employee per date: point the user at the existing record.
+    // Multiple submissions by the same person on the same day: the most recent
+    // replaces the previous one (version increments).
     const duplicate = findDuplicate(result.values.employee_code, result.values.work_date, editingId);
     if (duplicate) {
-      el.duplicateMessage.textContent =
-        'An entry for ' + duplicate.employee_code + ' on ' + formatDate(duplicate.work_date) +
-        ' already exists (' + statusLabel(duplicate.status).toLowerCase() +
-        ', version ' + duplicate.version + '). Edit that entry instead of creating a duplicate.';
-      el.editExistingBtn.dataset.id = duplicate.record_id;
-      el.duplicateWarning.hidden = false;
-      el.editExistingBtn.focus();
-      return;
+      // Reuse the existing record_id and increment its version instead of
+      // creating a second entry.
+      editingId = duplicate.record_id;
     }
     el.duplicateWarning.hidden = true;
 
