@@ -139,9 +139,6 @@ def compute(records):
         day["chicks_died"] = day["layer_mortality_count"] + day["broiler_mortality_count"]
         day["eggs_collected"] += r["eggs_collected"]
         day["hours_worked"] += r["hours_worked"]
-        day["broiler_labor_hours"] += r["broiler_labor_hours"]
-        day["layer_labor_hours"] += r["layer_labor_hours"]
-        day["egg_wash_pack_hours"] += r["egg_wash_pack_hours"]
         day["shelter1_moved"] += int(r["shelter1_moved"])
         day["shelter2_moved"] += int(r["shelter2_moved"])
         day["reporters"].add(r["employee_code"])
