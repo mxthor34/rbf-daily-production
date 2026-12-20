@@ -105,9 +105,57 @@ def render(flocks):
     ])
 
 
-def build(json_path):
+def aggregate_from_production(csv_path, flocks):
+    """Aggregate per-flock feed and mortality from production_daily.csv broiler_allocations."""
+    if not os.path.exists(csv_path):
+        return flocks
+    agg = {}  # flock -> {feed, mortality}
+    try:
+        with open(csv_path, newline='', encoding='utf-8-sig') as f:
+            for raw in csv.DictReader(f):
+                allocs = raw.get('broiler_allocations') or ''
+                allocs = allocs.strip()
+                if not allocs or allocs in ('', '[]', 'null'):
+                    continue
+                try:
+                    import json as _j
+                    arr = _j.loads(allocs)
+                except Exception:
+                    continue
+                if not isinstance(arr, list):
+                    continue
+                for a in arr:
+                    if not isinstance(a, dict):
+                        continue
+                    fid = a.get('flock')
+                    if fid is None:
+                        continue
+                    fid = int(fid)
+                    agg.setdefault(fid, {'feed': 0.0, 'mortality': 0})
+                    agg[fid]['feed'] += _num(a.get('feed_lbs', a.get('feed', 0)))
+                    agg[fid]['mortality'] += int(_num(a.get('mortality', a.get('mortality_count', 0)), int))
+    except Exception:
+        return flocks
+    # merge into flocks
+    by_flock = {f.get('flock'): f for f in flocks}
+    for fid, v in agg.items():
+        if fid in by_flock:
+            by_flock[fid]['cumulative_feed_lbs'] = round(v['feed'], 2)
+            by_flock[fid]['mortality_count'] = v['mortality']
+            if by_flock[fid].get('status') in (None, '', 'not started'):
+                by_flock[fid]['status'] = 'active'
+    return flocks
+
+
+def build(json_path, production_csv_path=None):
     flocks = read_flocks(json_path)
+    if production_csv_path:
+        flocks = aggregate_from_production(production_csv_path, flocks)
+    # auto-compute age_days from start_date
+    for f in flocks:
+        if f.get('start_date'):
+            f['age_days'] = _age_days(f)
     return {
         'html': render(flocks),
-        'json': {'flocks': flocks, 'source': 'broiler_flocks.json (PWA daily reports)'},
+        'json': {'flocks': flocks, 'source': 'broiler_flocks.json + production_daily.csv'},
     }

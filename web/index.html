@@ -142,6 +142,45 @@
           <p class="field-hint">Check one, both, or neither — whatever was completed today.</p>
         </fieldset>
 
+        <fieldset class="field check-group">
+          <legend>Broiler flock allocation (up to 4 flocks on farm)</legend>
+          <p class="field-hint">Allocate broiler feed and mortality to specific flocks. Leave a slot blank if unused.</p>
+          <div class="flock-grid">
+            <div class="flock-slot">
+              <label for="flock1Id">Flock #</label>
+              <select id="flock1Id" name="flock1Id"><option value="">—</option></select>
+              <label for="flock1Feed">Feed (lbs)</label>
+              <input id="flock1Feed" name="flock1Feed" type="number" inputmode="decimal" min="0" max="50000" step="0.1" placeholder="0">
+              <label for="flock1Mortality">Mortality</label>
+              <input id="flock1Mortality" name="flock1Mortality" type="number" inputmode="numeric" min="0" max="100000" step="1" placeholder="0">
+            </div>
+            <div class="flock-slot">
+              <label for="flock2Id">Flock #</label>
+              <select id="flock2Id" name="flock2Id"><option value="">—</option></select>
+              <label for="flock2Feed">Feed (lbs)</label>
+              <input id="flock2Feed" name="flock2Feed" type="number" inputmode="decimal" min="0" max="50000" step="0.1" placeholder="0">
+              <label for="flock2Mortality">Mortality</label>
+              <input id="flock2Mortality" name="flock2Mortality" type="number" inputmode="numeric" min="0" max="100000" step="1" placeholder="0">
+            </div>
+            <div class="flock-slot">
+              <label for="flock3Id">Flock #</label>
+              <select id="flock3Id" name="flock3Id"><option value="">—</option></select>
+              <label for="flock3Feed">Feed (lbs)</label>
+              <input id="flock3Feed" name="flock3Feed" type="number" inputmode="decimal" min="0" max="50000" step="0.1" placeholder="0">
+              <label for="flock3Mortality">Mortality</label>
+              <input id="flock3Mortality" name="flock3Mortality" type="number" inputmode="numeric" min="0" max="100000" step="1" placeholder="0">
+            </div>
+            <div class="flock-slot">
+              <label for="flock4Id">Flock #</label>
+              <select id="flock4Id" name="flock4Id"><option value="">—</option></select>
+              <label for="flock4Feed">Feed (lbs)</label>
+              <input id="flock4Feed" name="flock4Feed" type="number" inputmode="decimal" min="0" max="50000" step="0.1" placeholder="0">
+              <label for="flock4Mortality">Mortality</label>
+              <input id="flock4Mortality" name="flock4Mortality" type="number" inputmode="numeric" min="0" max="100000" step="1" placeholder="0">
+            </div>
+          </div>
+        </fieldset>
+
         <button id="submitBtn" type="submit" class="btn btn-primary btn-block">Save entry</button>
       </form>
     </section>

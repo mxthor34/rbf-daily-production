@@ -9,3 +9,4 @@ web/config.js
 *.log
 .DS_Store
 bridge/.bridge_token
+supabase/.temp/

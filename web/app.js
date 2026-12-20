@@ -78,6 +78,10 @@
       'employeeCode', 'workDate', 'broilerFeedLbs', 'layerFeedLbs',
       'layerMortalityCount', 'broilerMortalityCount', 'eggsCollected',
       'hoursWorked', 'shelter1Moved', 'shelter2Moved',
+      'flock1Id', 'flock1Feed', 'flock1Mortality',
+      'flock2Id', 'flock2Feed', 'flock2Mortality',
+      'flock3Id', 'flock3Feed', 'flock3Mortality',
+      'flock4Id', 'flock4Feed', 'flock4Mortality',
       'submitBtn', 'entriesList', 'announcement'
     ].forEach(id => { el[id] = document.getElementById(id); });
   }
@@ -190,6 +194,7 @@
       egg_wash_pack_hours: Number(raw.egg_wash_pack_hours) || 0,
       shelter1_moved: raw.shelter1_moved === true,
       shelter2_moved: raw.shelter2_moved === true,
+      broiler_allocations: Array.isArray(raw.broiler_allocations) ? raw.broiler_allocations : [],
       version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
       updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : new Date().toISOString(),
       status: VALID_STATUSES.indexOf(raw.status) !== -1 ? raw.status : 'pending',
@@ -248,6 +253,7 @@
       egg_wash_pack_hours: entry.egg_wash_pack_hours,
       shelter1_moved: entry.shelter1_moved,
       shelter2_moved: entry.shelter2_moved,
+      broiler_allocations: entry.broiler_allocations || [],
       version: entry.version,
       updated_at: entry.updated_at
     };
@@ -318,6 +324,31 @@
       values[f.key] = f.integer ? Math.trunc(n) : n;
     });
 
+    // Broiler flock allocation (up to 4 flocks).
+    const allocations = [];
+    for (let i = 1; i <= 4; i++) {
+      const fid = el['flock' + i + 'Id'].value.trim();
+      const feedRaw = el['flock' + i + 'Feed'].value.trim();
+      const mortRaw = el['flock' + i + 'Mortality'].value.trim();
+      if (fid === '' && feedRaw === '' && mortRaw === '') continue;
+      if (fid === '') {
+        errors['flock' + i + 'Id'] = 'Select a flock number for this slot.';
+        continue;
+      }
+      const feed = feedRaw === '' ? 0 : Number(feedRaw);
+      const mort = mortRaw === '' ? 0 : Number(mortRaw);
+      if (!Number.isFinite(feed) || feed < 0 || feed > 50000) {
+        errors['flock' + i + 'Feed'] = 'Feed must be 0-50,000 lbs.';
+        continue;
+      }
+      if (!Number.isFinite(mort) || mort < 0 || !Number.isInteger(mort) || mort > 100000) {
+        errors['flock' + i + 'Mortality'] = 'Mortality must be a whole number 0-100,000.';
+        continue;
+      }
+      allocations.push({ flock: Number(fid), feed_lbs: feed, mortality: mort });
+    }
+    values.broiler_allocations = allocations;
+
     // Optional shelter moves: any combination of the two (or neither) is valid.
     values.shelter1_moved = el.shelter1Moved.checked;
     values.shelter2_moved = el.shelter2Moved.checked;
@@ -346,6 +377,11 @@
     clearErrors();
     el.duplicateWarning.hidden = true;
     el.editExistingBtn.dataset.id = '';
+    for (let i = 1; i <= 4; i++) {
+      el['flock' + i + 'Id'].value = '';
+      el['flock' + i + 'Feed'].value = '';
+      el['flock' + i + 'Mortality'].value = '';
+    }
     el.formHeading.textContent = 'New entry';
     el.submitBtn.textContent = 'Save entry';
     el.cancelEditBtn.hidden = true;
@@ -371,6 +407,13 @@
     el.eggWashPackHours.value = entry.egg_wash_pack_hours;
     el.shelter1Moved.checked = entry.shelter1_moved;
     el.shelter2Moved.checked = entry.shelter2_moved;
+    // populate flock allocation slots
+    for (let i = 1; i <= 4; i++) {
+      const a = (entry.broiler_allocations || [])[i - 1];
+      el['flock' + i + 'Id'].value = a ? a.flock : '';
+      el['flock' + i + 'Feed'].value = a ? a.feed_lbs : '';
+      el['flock' + i + 'Mortality'].value = a ? a.mortality : '';
+    }
     el.formHeading.textContent = 'Edit entry';
     el.submitBtn.textContent = 'Save changes (v' + (entry.version + 1) + ')';
     el.cancelEditBtn.hidden = false;
@@ -767,6 +810,7 @@
       details.className = 'entry-details';
       const moves = [entry.shelter1_moved ? 'S1' : null, entry.shelter2_moved ? 'S2' : null]
         .filter(Boolean).join('+') || 'none';
+      const allocStr = (entry.broiler_allocations || []).map(a => 'F' + a.flock + ':' + formatNumber(a.feed_lbs) + 'lbs/' + a.mortality + 'mort').join(', ');
       details.textContent = 'Broiler ' + formatNumber(entry.broiler_feed_lbs) + ' lbs · Layer ' +
         formatNumber(entry.layer_feed_lbs) + ' lbs · L Mort ' + entry.layer_mortality_count +
         ' · B Mort ' + entry.broiler_mortality_count +
@@ -774,7 +818,7 @@
         ' · B.Labor ' + formatNumber(entry.broiler_labor_hours) +
         ' · L.Labor ' + formatNumber(entry.layer_labor_hours) +
         ' · Wash/Pack ' + formatNumber(entry.egg_wash_pack_hours) +
-        ' hrs · Moves: ' + moves;
+        ' hrs' + (allocStr ? ' · Flocks: ' + allocStr : '') + ' · Moves: ' + moves;
       card.appendChild(details);
 
       if (entry.status === 'synced' && entry.syncedAt) {
@@ -861,8 +905,22 @@
     });
   }
 
+  function populateFlockSelects() {
+    for (let i = 1; i <= 4; i++) {
+      const sel = el['flock' + i + 'Id'];
+      if (!sel) return;
+      for (let f = 1; f <= 9; f++) {
+        const opt = document.createElement('option');
+        opt.value = String(f);
+        opt.textContent = 'Flock ' + f;
+        sel.appendChild(opt);
+      }
+    }
+  }
+
   function init() {
     cacheDom();
+    populateFlockSelects();
     state = loadState();
     resetForm(); // sets today's date and the "New entry" mode
     bindEvents();
