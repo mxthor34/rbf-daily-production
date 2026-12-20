@@ -37,7 +37,10 @@
     layer_mortality_count: 100000,
     broiler_mortality_count: 100000,
     eggs_collected: 500000,
-    hours_worked: 24
+    hours_worked: 24,
+    broiler_labor_hours: 24,
+    layer_labor_hours: 24,
+    egg_wash_pack_hours: 24
   };
 
   const NUMBER_FIELDS = [
@@ -46,7 +49,9 @@
     { id: 'layerMortalityCount', key: 'layer_mortality_count', label: 'Layer Mortality Count', integer: true, max: LIMITS.layer_mortality_count },
     { id: 'broilerMortalityCount', key: 'broiler_mortality_count', label: 'Broiler Mortality Count', integer: true, max: LIMITS.broiler_mortality_count },
     { id: 'eggsCollected', key: 'eggs_collected', label: 'Eggs collected', integer: true, max: LIMITS.eggs_collected },
-    { id: 'hoursWorked', key: 'hours_worked', label: 'Hours worked', integer: false, max: LIMITS.hours_worked }
+    { id: 'broilerLaborHours', key: 'broiler_labor_hours', label: 'Broiler Labor Hours', integer: false, max: LIMITS.broiler_labor_hours },
+    { id: 'layerLaborHours', key: 'layer_labor_hours', label: 'Layer Labor Hours', integer: false, max: LIMITS.layer_labor_hours },
+    { id: 'eggWashPackHours', key: 'egg_wash_pack_hours', label: 'Egg-Wash & Pack Hours', integer: false, max: LIMITS.egg_wash_pack_hours }
   ];
 
   const FORM_FIELDS = [
@@ -180,6 +185,9 @@
       ) || 0,
       eggs_collected: Number(raw.eggs_collected) || 0,
       hours_worked: Number(raw.hours_worked) || 0,
+      broiler_labor_hours: Number(raw.broiler_labor_hours) || 0,
+      layer_labor_hours: Number(raw.layer_labor_hours) || 0,
+      egg_wash_pack_hours: Number(raw.egg_wash_pack_hours) || 0,
       shelter1_moved: raw.shelter1_moved === true,
       shelter2_moved: raw.shelter2_moved === true,
       version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
@@ -234,7 +242,10 @@
       feed_lbs: entry.broiler_feed_lbs + entry.layer_feed_lbs,
       chicks_died: entry.layer_mortality_count + entry.broiler_mortality_count,
       eggs_collected: entry.eggs_collected,
-      hours_worked: entry.hours_worked,
+      hours_worked: entry.broiler_labor_hours + entry.layer_labor_hours + entry.egg_wash_pack_hours,
+      broiler_labor_hours: entry.broiler_labor_hours,
+      layer_labor_hours: entry.layer_labor_hours,
+      egg_wash_pack_hours: entry.egg_wash_pack_hours,
       shelter1_moved: entry.shelter1_moved,
       shelter2_moved: entry.shelter2_moved,
       version: entry.version,
@@ -355,7 +366,9 @@
     el.layerMortalityCount.value = entry.layer_mortality_count;
     el.broilerMortalityCount.value = entry.broiler_mortality_count;
     el.eggsCollected.value = entry.eggs_collected;
-    el.hoursWorked.value = entry.hours_worked;
+    el.broilerLaborHours.value = entry.broiler_labor_hours;
+    el.layerLaborHours.value = entry.layer_labor_hours;
+    el.eggWashPackHours.value = entry.egg_wash_pack_hours;
     el.shelter1Moved.checked = entry.shelter1_moved;
     el.shelter2Moved.checked = entry.shelter2_moved;
     el.formHeading.textContent = 'Edit entry';
@@ -757,7 +770,10 @@
       details.textContent = 'Broiler ' + formatNumber(entry.broiler_feed_lbs) + ' lbs · Layer ' +
         formatNumber(entry.layer_feed_lbs) + ' lbs · L Mort ' + entry.layer_mortality_count +
         ' · B Mort ' + entry.broiler_mortality_count +
-        ' · Eggs ' + entry.eggs_collected + ' · ' + formatNumber(entry.hours_worked) +
+        ' · Eggs ' + entry.eggs_collected +
+        ' · B.Labor ' + formatNumber(entry.broiler_labor_hours) +
+        ' · L.Labor ' + formatNumber(entry.layer_labor_hours) +
+        ' · Wash/Pack ' + formatNumber(entry.egg_wash_pack_hours) +
         ' hrs · Moves: ' + moves;
       card.appendChild(details);
 

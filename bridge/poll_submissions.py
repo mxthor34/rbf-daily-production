@@ -24,6 +24,7 @@ DAILY_FIELDS = [
     "broiler_feed_lbs", "layer_feed_lbs",
     "chicks_died", "layer_mortality_count", "broiler_mortality_count",
     "eggs_collected", "hours_worked",
+    "broiler_labor_hours", "layer_labor_hours", "egg_wash_pack_hours",
     "shelter1_moved", "shelter2_moved", "version", "updated_at",
 ]
 AUDIT_FIELDS = [
