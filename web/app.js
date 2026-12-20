@@ -44,10 +44,8 @@
   };
 
   const NUMBER_FIELDS = [
-    { id: 'broilerFeedLbs', key: 'broiler_feed_lbs', label: 'Broiler Feed Used', integer: false, max: LIMITS.broiler_feed_lbs },
     { id: 'layerFeedLbs', key: 'layer_feed_lbs', label: 'Layer Feed Used', integer: false, max: LIMITS.layer_feed_lbs },
     { id: 'layerMortalityCount', key: 'layer_mortality_count', label: 'Layer Mortality Count', integer: true, max: LIMITS.layer_mortality_count },
-    { id: 'broilerMortalityCount', key: 'broiler_mortality_count', label: 'Broiler Mortality Count', integer: true, max: LIMITS.broiler_mortality_count },
     { id: 'eggsCollected', key: 'eggs_collected', label: 'Eggs collected', integer: true, max: LIMITS.eggs_collected },
     { id: 'broilerLaborHours', key: 'broiler_labor_hours', label: 'Broiler Labor Hours', integer: false, max: LIMITS.broiler_labor_hours },
     { id: 'layerLaborHours', key: 'layer_labor_hours', label: 'Layer Labor Hours', integer: false, max: LIMITS.layer_labor_hours },
@@ -75,8 +73,8 @@
       'configWarning', 'storageWarning', 'connectionBadge', 'pendingCount',
       'lastSync', 'syncStatus', 'syncNowBtn', 'formHeading', 'cancelEditBtn',
       'duplicateWarning', 'duplicateMessage', 'editExistingBtn', 'entryForm',
-      'employeeCode', 'workDate', 'broilerFeedLbs', 'layerFeedLbs',
-      'layerMortalityCount', 'broilerMortalityCount', 'eggsCollected',
+      'employeeCode', 'workDate', 'layerFeedLbs',
+      'layerMortalityCount', 'eggsCollected',
       'hoursWorked', 'shelter1Moved', 'shelter2Moved',
       'flock1Id', 'flock1Feed', 'flock1Mortality',
       'flock2Id', 'flock2Feed', 'flock2Mortality',
@@ -348,6 +346,9 @@
       allocations.push({ flock: Number(fid), feed_lbs: feed, mortality: mort });
     }
     values.broiler_allocations = allocations;
+    // Generic broiler feed/mortality derived from flock allocations (legacy fields).
+    values.broiler_feed_lbs = allocations.reduce((a, x) => a + (x.feed_lbs || 0), 0);
+    values.broiler_mortality_count = allocations.reduce((a, x) => a + (x.mortality || 0), 0);
 
     // Optional shelter moves: any combination of the two (or neither) is valid.
     values.shelter1_moved = el.shelter1Moved.checked;
@@ -397,10 +398,8 @@
     el.duplicateWarning.hidden = true;
     el.employeeCode.value = entry.employee_code;
     el.workDate.value = entry.work_date;
-    el.broilerFeedLbs.value = entry.broiler_feed_lbs;
     el.layerFeedLbs.value = entry.layer_feed_lbs;
     el.layerMortalityCount.value = entry.layer_mortality_count;
-    el.broilerMortalityCount.value = entry.broiler_mortality_count;
     el.eggsCollected.value = entry.eggs_collected;
     el.broilerLaborHours.value = entry.broiler_labor_hours;
     el.layerLaborHours.value = entry.layer_labor_hours;
