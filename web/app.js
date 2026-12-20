@@ -75,6 +75,7 @@
       'duplicateWarning', 'duplicateMessage', 'editExistingBtn', 'entryForm',
       'employeeCode', 'workDate', 'layerFeedLbs',
       'layerMortalityCount', 'eggsCollected',
+      'broilerLaborHours', 'layerLaborHours', 'eggWashPackHours',
       'hoursWorked', 'shelter1Moved', 'shelter2Moved',
       'flock1Id', 'flock1Feed', 'flock1Mortality',
       'flock2Id', 'flock2Feed', 'flock2Mortality',
