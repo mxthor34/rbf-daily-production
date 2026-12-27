@@ -91,6 +91,7 @@ def fetch_table(cfg, table, time_col, since):
         "apikey": cfg["supabase_anon_key"],
         "Authorization": "Bearer " + cfg["supabase_anon_key"],
         "Accept": "application/json",
+        "Accept-Profile": "rbf",
     }
     # Anon clients can no longer read production rows; the bridge presents a
     # server-side token that RLS checks before returning anything.

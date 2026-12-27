@@ -600,7 +600,8 @@
     const headers = {
       'apikey': cfg.key,
       'Authorization': 'Bearer ' + cfg.key,
-      'Accept': 'application/json'
+      'Accept': 'application/json',
+      'Accept-Profile': 'rbf'
     };
     for (let i = 0; i < limited.length; i++) {
       const entry = limited[i];
@@ -668,7 +669,8 @@
     const headers = {
       'apikey': cfg.key,
       'Authorization': 'Bearer ' + cfg.key,
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      'Accept-Profile': 'rbf'
     };
     if (upsert) headers['Prefer'] = UPSERT_PREFER;
     return fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body) });
