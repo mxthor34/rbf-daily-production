@@ -601,7 +601,8 @@
       'apikey': cfg.key,
       'Authorization': 'Bearer ' + cfg.key,
       'Accept': 'application/json',
-      'Accept-Profile': 'rbf'
+      'Accept-Profile': 'rbf',
+      'Content-Profile': 'rbf'
     };
     for (let i = 0; i < limited.length; i++) {
       const entry = limited[i];
@@ -670,7 +671,8 @@
       'apikey': cfg.key,
       'Authorization': 'Bearer ' + cfg.key,
       'Content-Type': 'application/json',
-      'Accept-Profile': 'rbf'
+      'Accept-Profile': 'rbf',
+      'Content-Profile': 'rbf'
     };
     if (upsert) headers['Prefer'] = UPSERT_PREFER;
     return fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body) });
