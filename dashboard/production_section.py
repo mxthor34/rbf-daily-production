@@ -6,6 +6,8 @@ HTML section plus a JSON blob for window.DASH. RBF only; CPS never calls this.
 """
 import csv
 import datetime as dt
+import json as _json
+import urllib.request
 import html as html_mod
 import os
 
@@ -56,9 +58,132 @@ def _version(row):
     return _num(row.get("version"), int)
 
 
-def read_records(csv_path):
-    """Return one latest record per record_id, skipping malformed rows."""
-    if not os.path.exists(csv_path):
+def fetch_records_from_supabase(url, key, schema="rbf"):
+    """Fetch production records from Supabase REST API (Option 3: no CSV)."""
+    records = []
+    offset = 0
+    page_size = 1000
+    base = url.rstrip('/') + '/rest/v1/daily_production'
+    while True:
+        params = 'select=*&limit=%d&offset=%d&order=updated_at.asc' % (page_size, offset)
+        headers = {
+            'apikey': key,
+            'Authorization': 'Bearer ' + key,
+            'Accept': 'application/json',
+            'Accept-Profile': schema,
+        }
+        # Bridge token for RLS-protected read access
+        bridge_token = os.environ.get('RBF_BRIDGE_TOKEN', '')
+        if bridge_token:
+            headers['x-bridge-token'] = bridge_token
+        req = urllib.request.Request(base + '?' + params, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                batch = _json.loads(resp.read().decode('utf-8'))
+        except Exception:
+            break
+        if not batch:
+            break
+        records.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return records
+
+
+def _normalize_supabase_row(raw):
+    """Convert a Supabase JSON row to the same dict format as CSV rows."""
+    def _str(v):
+        if v is None:
+            return ''
+        if isinstance(v, bool):
+            return 'true' if v else 'false'
+        if isinstance(v, (list, dict)):
+            return _json.dumps(v)
+        return str(v)
+    return {
+        'record_id': _str(raw.get('record_id')),
+        'farm': _str(raw.get('farm')),
+        'work_date': _str(raw.get('work_date', ''))[:10],
+        'employee_code': _str(raw.get('employee_code')),
+        'feed_lbs': _str(raw.get('feed_lbs')),
+        'broiler_feed_lbs': _str(raw.get('broiler_feed_lbs')),
+        'layer_feed_lbs': _str(raw.get('layer_feed_lbs')),
+        'chicks_died': _str(raw.get('chicks_died')),
+        'layer_mortality_count': _str(raw.get('layer_mortality_count')),
+        'broiler_mortality_count': _str(raw.get('broiler_mortality_count')),
+        'eggs_collected': _str(raw.get('eggs_collected')),
+        'hours_worked': _str(raw.get('hours_worked')),
+        'broiler_labor_hours': _str(raw.get('broiler_labor_hours')),
+        'layer_labor_hours': _str(raw.get('layer_labor_hours')),
+        'egg_wash_pack_hours': _str(raw.get('egg_wash_pack_hours')),
+        'shelter1_moved': _str(raw.get('shelter1_moved')),
+        'shelter2_moved': _str(raw.get('shelter2_moved')),
+        'version': _str(raw.get('version')),
+        'updated_at': _str(raw.get('updated_at')),
+        'broiler_allocations': _str(raw.get('broiler_allocations', [])),
+    }
+
+
+def read_records(csv_path=None, supabase_url=None, supabase_key=None):
+    """Return one latest record per record_id, skipping malformed rows.
+
+    If supabase_url and supabase_key are provided, fetches directly from
+    Supabase (Option 3: no CSV intermediate). Otherwise reads from csv_path.
+    """
+    if supabase_url and supabase_key:
+        raw_rows = fetch_records_from_supabase(supabase_url, supabase_key)
+        by_id = {}
+        for raw in raw_rows:
+            raw = _normalize_supabase_row(raw)
+            rid = (raw.get("record_id") or "").strip()
+            work_date = (raw.get("work_date") or "").strip()
+            if not rid or not work_date:
+                continue
+            try:
+                dt.date.fromisoformat(work_date[:10])
+            except ValueError:
+                continue
+            broiler = _num(raw.get("broiler_feed_lbs")) if (raw.get("broiler_feed_lbs") or "").strip() else _num(raw.get("feed_lbs"))
+            layer = _num(raw.get("layer_feed_lbs"))
+            legacy_feed = _num(raw.get("feed_lbs"))
+            legacy_deaths = _num(raw.get("chicks_died"), int)
+            layer_mort = _num(raw.get("layer_mortality_count"), int)
+            broiler_mort = _num(raw.get("broiler_mortality_count"), int) if (raw.get("broiler_mortality_count") or "").strip() else legacy_deaths
+            broiler_labor = _num(raw.get("broiler_labor_hours"))
+            layer_labor = _num(raw.get("layer_labor_hours"))
+            eggwash = _num(raw.get("egg_wash_pack_hours"))
+            legacy_hours = _num(raw.get("hours_worked"))
+            if broiler_labor == 0 and layer_labor == 0 and eggwash == 0 and legacy_hours > 0:
+                broiler_labor = legacy_hours
+            record = {
+                "record_id": rid,
+                "work_date": work_date[:10],
+                "employee_code": (raw.get("employee_code") or "").strip(),
+                "feed_lbs": legacy_feed or (broiler + layer),
+                "broiler_feed_lbs": broiler,
+                "layer_feed_lbs": layer,
+                "layer_mortality_count": layer_mort,
+                "broiler_mortality_count": broiler_mort,
+                "chicks_died": legacy_deaths or (layer_mort + broiler_mort),
+                "eggs_collected": _num(raw.get("eggs_collected"), int),
+                "hours_worked": legacy_hours or (broiler_labor + layer_labor + eggwash),
+                "broiler_labor_hours": broiler_labor,
+                "layer_labor_hours": layer_labor,
+                "egg_wash_pack_hours": eggwash,
+                "shelter1_moved": _bool(raw.get("shelter1_moved")),
+                "shelter2_moved": _bool(raw.get("shelter2_moved")),
+                "version": _version(raw),
+                "updated_at": (raw.get("updated_at") or "").strip(),
+            }
+            old = by_id.get(rid)
+            if old is None or (record["version"], record["updated_at"]) > (
+                old["version"], old["updated_at"]
+            ):
+                by_id[rid] = record
+        return sorted(by_id.values(), key=lambda r: (r["work_date"], r["record_id"]))
+
+    if not csv_path or not os.path.exists(csv_path):
         return []
     by_id = {}
     with open(csv_path, newline="", encoding="utf-8-sig") as f:
@@ -309,15 +434,19 @@ def render(stats, daily):
     ])
 
 
-def build(csv_path):
-    """Return {'html': ..., 'json': ...} for the RBF dashboard."""
-    records = read_records(csv_path)
+def build(csv_path=None, supabase_url=None, supabase_key=None):
+    """Return {'html': ..., 'json': ...} for the RBF dashboard.
+
+    If supabase_url and supabase_key are provided, fetches directly from
+    Supabase (Option 3: no CSV intermediate). Otherwise reads from csv_path.
+    """
+    records = read_records(csv_path, supabase_url=supabase_url, supabase_key=supabase_key)
     stats, daily = compute(records)
     return {
         "html": render(stats, daily),
         "json": {
             "stats": stats,
             "daily": daily,
-            "source": "employee daily production submissions (Supabase -> CSV)",
+            "source": "employee daily production submissions (Supabase)",
         },
     }
