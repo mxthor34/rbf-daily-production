@@ -522,7 +522,21 @@
       if (!upRes.ok) throw new Error('storage upload HTTP ' + upRes.status);
 
       // 2. Insert production_media row.
-      const rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
+      const mediaPayload = {
+        record_id: recordId,
+        work_date: workDate,
+        employee_code: employeeCode,
+        bucket: CLIPS_BUCKET,
+        storage_path: path,
+        original_name: clip.file.name,
+        mime_type: clip.file.type || 'video/mp4',
+        size_bytes: clip.file.size,
+        duration_sec: clip.duration,
+        width: clip.width,
+        height: clip.height,
+        status: 'uploaded'
+      };
+      let rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
         method: 'POST',
         headers: {
           'apikey': cfg.key,
@@ -533,21 +547,25 @@
           'Content-Profile': 'rbf',
           'Prefer': 'return=representation'
         },
-        body: JSON.stringify({
-          record_id: recordId,
-          work_date: workDate,
-          employee_code: employeeCode,
-          bucket: CLIPS_BUCKET,
-          storage_path: path,
-          original_name: clip.file.name,
-          mime_type: clip.file.type || 'video/mp4',
-          size_bytes: clip.file.size,
-          duration_sec: clip.duration,
-          width: clip.width,
-          height: clip.height,
-          status: 'uploaded'
-        })
+        body: JSON.stringify(mediaPayload)
       });
+      // If the production row isn't on the server yet (FK), retry unlinked.
+      if (!rowRes.ok && rowRes.status === 409) {
+        mediaPayload.record_id = null;
+        rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
+          method: 'POST',
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': 'Bearer ' + cfg.key,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Accept-Profile': 'rbf',
+            'Content-Profile': 'rbf',
+            'Prefer': 'return=representation'
+          },
+          body: JSON.stringify(mediaPayload)
+        });
+      }
       if (!rowRes.ok) throw new Error('media row HTTP ' + rowRes.status);
       const rows = await rowRes.json();
       const serverId = (Array.isArray(rows) && rows[0]) ? rows[0].id : null;
@@ -601,7 +619,21 @@
           body: c.blob
         });
         if (!upRes.ok) throw new Error('storage HTTP ' + upRes.status);
-        const rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
+        const drainPayload = {
+          record_id: c.recordId,
+          work_date: c.workDate,
+          employee_code: c.employeeCode,
+          bucket: CLIPS_BUCKET,
+          storage_path: path,
+          original_name: c.name,
+          mime_type: c.type || 'video/mp4',
+          size_bytes: c.size,
+          duration_sec: c.duration,
+          width: c.width,
+          height: c.height,
+          status: 'uploaded'
+        };
+        let rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
           method: 'POST',
           headers: {
             'apikey': cfg.key,
@@ -612,21 +644,24 @@
             'Content-Profile': 'rbf',
             'Prefer': 'return=representation'
           },
-          body: JSON.stringify({
-            record_id: c.recordId,
-            work_date: c.workDate,
-            employee_code: c.employeeCode,
-            bucket: CLIPS_BUCKET,
-            storage_path: path,
-            original_name: c.name,
-            mime_type: c.type || 'video/mp4',
-            size_bytes: c.size,
-            duration_sec: c.duration,
-            width: c.width,
-            height: c.height,
-            status: 'uploaded'
-          })
+          body: JSON.stringify(drainPayload)
         });
+        if (!rowRes.ok && rowRes.status === 409) {
+          drainPayload.record_id = null;
+          rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
+            method: 'POST',
+            headers: {
+              'apikey': cfg.key,
+              'Authorization': 'Bearer ' + cfg.key,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Accept-Profile': 'rbf',
+              'Content-Profile': 'rbf',
+              'Prefer': 'return=representation'
+            },
+            body: JSON.stringify(drainPayload)
+          });
+        }
         if (!rowRes.ok) throw new Error('media row HTTP ' + rowRes.status);
         const rows = await rowRes.json();
         const serverId = (Array.isArray(rows) && rows[0]) ? rows[0].id : null;
@@ -702,7 +737,7 @@
     el.employeeCode.focus({ preventScroll: true });
   }
 
-  function onSubmit(event) {
+  async function onSubmit(event) {
     event.preventDefault();
     clearErrors();
 
@@ -777,34 +812,41 @@
     resetForm();
     render();
 
-    // Upload staged clips (if any) without blocking the UI thread entirely.
+    // Sync the production entry first so the production_media foreign key
+    // (record_id -> daily_production.record_id) can be satisfied, then upload
+    // any staged clips.
+    try {
+      await syncQueue();
+    } catch (err) {
+      console.error('Sync failed before clip upload:', err);
+    }
+
     if (selectedClips.length) {
       const clipsSnapshot = selectedClips.slice();
       selectedClips = [];
-      (async () => {
-        try {
-          const { serverIds, localIds } = await uploadStagedClips(recordId, workDate, employeeCode, clipsSnapshot);
-          const idx = state.entries.findIndex(e => e.record_id === recordId);
-          if (idx !== -1) {
-            if (serverIds.length) {
-              state.entries[idx].clip_server_ids = (state.entries[idx].clip_server_ids || []).concat(serverIds);
-            }
-            if (localIds.length) {
-              state.entries[idx].clip_local_ids = (state.entries[idx].clip_local_ids || []).concat(localIds);
-            }
-            saveState();
-            render();
-            if (serverIds.length || localIds.length) {
-              announce('Uploaded ' + (serverIds.length + localIds.length) + ' clip(s).');
-            }
+      try {
+        const { serverIds, localIds } = await uploadStagedClips(recordId, workDate, employeeCode, clipsSnapshot);
+        const idx = state.entries.findIndex(e => e.record_id === recordId);
+        if (idx !== -1) {
+          if (serverIds.length) {
+            state.entries[idx].clip_server_ids = (state.entries[idx].clip_server_ids || []).concat(serverIds);
           }
-        } catch (err) {
-          console.error('Clip upload batch failed:', err);
+          if (localIds.length) {
+            state.entries[idx].clip_local_ids = (state.entries[idx].clip_local_ids || []).concat(localIds);
+          }
+          saveState();
+          render();
+          if (serverIds.length || localIds.length) {
+            announce('Uploaded ' + (serverIds.length + localIds.length) + ' clip(s).');
+          }
         }
-      })();
+      } catch (err) {
+        console.error('Clip upload batch failed:', err);
+      }
     }
 
-    syncQueue(); // attempt immediately when online
+    // attempt immediately when online (media queue drain)
+    drainMediaQueue();
   }
 
   // ---------- Sync -------------------------------------------------------
