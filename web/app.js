@@ -1041,6 +1041,52 @@
     return fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body) });
   }
 
+  async function syncOneEntry(cfg, entry) {
+    // Returns true on success. Tries insert first; on 409 (duplicate) falls back
+    // to a PATCH update by (work_date, employee_code), which works under RLS
+    // where upsert (merge-duplicates) is rejected.
+    const rec = toApiRecord(entry);
+    const key = entryKey(entry);
+    try {
+      let res = await fetch(cfg.url + API_PATH, {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': 'Bearer ' + cfg.key,
+          'Content-Type': 'application/json',
+          'Accept-Profile': 'rbf',
+          'Content-Profile': 'rbf'
+        },
+        body: JSON.stringify(rec)
+      });
+      if (res.ok) return true;
+      if (res.status === 409) {
+        // Duplicate person/day: update the existing row instead.
+        const q = '?work_date=eq.' + encodeURIComponent(entry.work_date) +
+                  '&employee_code=eq.' + encodeURIComponent(entry.employee_code);
+        const pres = await fetch(cfg.url + API_PATH + q, {
+          method: 'PATCH',
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': 'Bearer ' + cfg.key,
+            'Content-Type': 'application/json',
+            'Accept-Profile': 'rbf',
+            'Content-Profile': 'rbf'
+          },
+          body: JSON.stringify(rec)
+        });
+        if (pres.ok) return true;
+        console.error('PATCH failed for', key, pres.status, await responseDetail(pres));
+        return false;
+      }
+      console.error('POST failed for', key, res.status, await responseDetail(res));
+      return false;
+    } catch (err) {
+      console.error('Network error syncing', key, err);
+      return false;
+    }
+  }
+
   async function syncQueue() {
     if (isSyncing) return;
     const pending = pendingEntries();
@@ -1065,57 +1111,32 @@
     statusMessage = 'Syncing ' + pending.length + ' entr' + (pending.length === 1 ? 'y' : 'ies') + '…';
     renderStatus();
 
-    // Snapshot what we actually sent so concurrent edits are not overwritten.
     const sentKeys = new Set(pending.map(entryKey));
-    const body = pending.map(toApiRecord);
-
-    try {
-      // Idempotent upsert first: a retry after a lost response updates the
-      // existing (work_date, employee_code) row instead of failing on it.
-      let response = await postBatch(cfg, body, true);
-      let detail = await responseDetail(response);
-      if (!response.ok && shouldFallBack(response.status, detail)) {
-        // Keep the original plain-insert path for projects that reject the
-        // upsert under RLS; ambiguous failures are reconciled below.
-        response = await postBatch(cfg, body, false);
-        detail = await responseDetail(response);
-      }
-
-      if (response.ok) { // any 2xx counts as success
-        const now = markSynced(sentKeys);
-        statusMessage = 'Synced ' + pending.length + ' entr' + (pending.length === 1 ? 'y' : 'ies') +
-          ' at ' + formatTimestamp(now);
-        announce(statusMessage);
-      } else {
-        console.error('Supabase rejected sync (HTTP ' + response.status + '):', detail.slice(0, 2000));
-        const message = httpMessage(response.status);
-        let outcome;
-        if (needsReconciliation(response.status, detail)) {
-          outcome = await reconcile(sentKeys, pending, cfg, message);
-        } else {
-          markRetryable(sentKeys, message, false);
-          outcome = { confirmed: 0, unresolved: sentKeys.size };
-        }
-        statusMessage = outcome.confirmed && !outcome.unresolved
-          ? 'Reconciled ' + outcome.confirmed + ' entr' +
-            (outcome.confirmed === 1 ? 'y' : 'ies') + ' already on the server.'
-          : message;
-        announce(statusMessage);
-      }
-    } catch (err) {
-      console.error('Sync request failed:', err);
-      const message = 'Sync failed — network error, entries kept for retry.';
-      // The POST may have committed before the connection dropped.
-      const outcome = await reconcile(sentKeys, pending, cfg, message);
-      statusMessage = outcome.confirmed && !outcome.unresolved
-        ? 'Reconciled ' + outcome.confirmed + ' entr' +
-          (outcome.confirmed === 1 ? 'y' : 'ies') + ' already on the server.'
-        : message;
-      announce(statusMessage);
-    } finally {
-      isSyncing = false;
-      render();
+    const succeededKeys = new Set();
+    const failedKeys = new Set();
+    for (const entry of pending) {
+      const ok = await syncOneEntry(cfg, entry);
+      if (ok) succeededKeys.add(entryKey(entry));
+      else failedKeys.add(entryKey(entry));
     }
+
+    if (succeededKeys.size) markSynced(succeededKeys);
+    if (failedKeys.size) markRetryable(failedKeys, 'Sync failed — entries kept for retry.', true);
+
+    if (failedKeys.size === 0) {
+      statusMessage = 'Synced ' + pending.length + ' entr' + (pending.length === 1 ? 'y' : 'ies') +
+        ' at ' + formatTimestamp(state.lastSyncAt || new Date().toISOString());
+      announce(statusMessage);
+    } else if (succeededKeys.size > 0) {
+      statusMessage = 'Synced ' + succeededKeys.size + ' of ' + pending.length + ' entries.';
+      announce(statusMessage);
+    } else {
+      statusMessage = 'Sync failed — entries kept for retry.';
+      announce(statusMessage);
+    }
+
+    isSyncing = false;
+    render();
   }
 
   // ---------- Rendering --------------------------------------------------
