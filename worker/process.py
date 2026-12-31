@@ -221,8 +221,17 @@ def mix_music(video, dst, style):
 
 
 def make_thumbnail(video, dst):
+    # Thumbnail = a frame from the final 10 seconds, so the burned-in
+    # counter caption + date are visible.
+    try:
+        dur = float(__import__("subprocess").check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", video], text=True).strip())
+    except Exception:
+        dur = 10.0
+    seek = max(0.0, dur - 5.0)  # 5s before end -> inside the final 10s window
     run_ffmpeg([
-        "-ss", "1",
+        "-ss", "%.2f" % seek,
         "-i", video,
         "-frames:v", "1",
         "-q:v", "2",

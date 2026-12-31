@@ -76,6 +76,13 @@ def update_post_row(cfg, post_id, patch):
         return False
 
 
+def julian_date(work_date):
+    """Return a 5-digit Julian date string (YYDDD) for a YYYY-MM-DD date."""
+    from datetime import date
+    d = date.fromisoformat(work_date[:10])
+    return "%02d%03d" % (d.year % 100, d.timetuple().tm_yday)
+
+
 def build_caption(style, work_date, stats):
     tpl = style.get("caption_template", "Daily production log — {date}.")
     caption = tpl.format(date=work_date, eggs=stats["eggs"], feed=stats["feed"])
@@ -94,7 +101,7 @@ def post_date(cfg, work_date, style, platforms, dry_run=False, force=False, auto
 
     stats = fetch_production_stats(cfg, work_date)
     caption = build_caption(style, work_date, stats)
-    title = "RBF Daily Production Log — %s" % work_date
+    title = "chicken farm log %s" % julian_date(work_date)
 
     # Approval gate / 24-hour hold.
     hold_hours = style.get("hold_before_post_hours", 24)

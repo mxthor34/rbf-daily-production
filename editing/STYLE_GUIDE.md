@@ -31,6 +31,12 @@ This document is the human-readable source of truth for the visual/structural ru
 - Counters come from the daily production log (aggregated across employees for that date).
 - Logo: top-right, ~15% width, 85% opacity, final 10 s.
 
+## Thumbnail
+- Extracted from the final 10 seconds of the finished video, so the counter caption + date are visible.
+
+## Title
+- YouTube/IG title: `chicken farm log [JJJ]` where `[JJJ]` is the 5-digit Julian date (YYDDD) of the work date.
+
 ## Content rules (do not post)
 - No human faces.
 - No license plates.
