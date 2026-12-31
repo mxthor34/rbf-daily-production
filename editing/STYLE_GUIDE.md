@@ -28,6 +28,7 @@ This document is the human-readable source of truth for the visual/structural ru
 
 ## Overlays
 - Counter caption: `{date} | Eggs: {eggs} | Feed: {feed} lbs | Labor: {labor} hrs`.
+  - Font size 40, positioned at ~78% down the frame (slightly higher than before).
 - Counters come from the daily production log (aggregated across employees for that date).
 - Logo: top-right, ~15% width, 85% opacity, final 10 s.
 
