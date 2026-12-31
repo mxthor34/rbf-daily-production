@@ -165,11 +165,10 @@
           <legend>Video clips (optional)</legend>
           <p class="field-hint">Attach up to 6 short clips (each ≤ 30 s, ≤ 100 MB). Total per day ≤ 2 min. Clips are pooled into the day's daily production video.</p>
           <div class="clip-actions">
-            <button type="button" id="recordClipBtn" class="btn btn-secondary">Record clip</button>
-            <button type="button" id="chooseClipBtn" class="btn btn-secondary">Choose from library</button>
+            <button type="button" id="addClipBtn" class="btn btn-secondary">Add clips (record or choose)</button>
           </div>
-          <input id="clipFilesCapture" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v" capture="environment" hidden aria-hidden="true">
-          <input id="clipFilesLibrary" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v" multiple hidden aria-hidden="true">
+          <input id="clipFiles" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v" multiple hidden aria-hidden="true">
+          <p class="field-hint">On mobile this opens a sheet to record a new clip or pick from your library.</p>
           <p class="field-error" id="clipFilesError" hidden></p>
           <ul id="clipList" class="clip-list" aria-live="polite"></ul>
           <progress id="clipUploadProgress" max="100" value="0" hidden></progress>

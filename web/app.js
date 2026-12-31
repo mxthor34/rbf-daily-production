@@ -91,8 +91,8 @@
       'flock2Id', 'flock2Feed', 'flock2Mortality',
       'flock3Id', 'flock3Feed', 'flock3Mortality',
       'flock4Id', 'flock4Feed', 'flock4Mortality',
-      'clipFilesCapture', 'clipFilesLibrary', 'clipList', 'clipUploadProgress',
-      'recordClipBtn', 'chooseClipBtn',
+      'clipFiles', 'clipList', 'clipUploadProgress',
+      'addClipBtn',
       'submitBtn', 'entriesList', 'announcement'
     ].forEach(id => { el[id] = document.getElementById(id); });
   }
@@ -477,8 +477,7 @@
 
   function clearStagedClips() {
     selectedClips = [];
-    if (el.clipFilesCapture) el.clipFilesCapture.value = '';
-    if (el.clipFilesLibrary) el.clipFilesLibrary.value = '';
+    if (el.clipFiles) el.clipFiles.value = '';
     renderStagedClips();
     if (el.clipFilesError) { el.clipFilesError.hidden = true; el.clipFilesError.textContent = ''; }
   }
@@ -1244,21 +1243,15 @@
 
   function bindEvents() {
     el.entryForm.addEventListener('submit', onSubmit);
-    if (el.recordClipBtn) {
-      el.recordClipBtn.addEventListener('click', () => { if (el.clipFilesCapture) el.clipFilesCapture.click(); });
+    if (el.addClipBtn) {
+      el.addClipBtn.addEventListener('click', () => { if (el.clipFiles) el.clipFiles.click(); });
     }
-    if (el.chooseClipBtn) {
-      el.chooseClipBtn.addEventListener('click', () => { if (el.clipFilesLibrary) el.clipFilesLibrary.click(); });
-    }
-    function handleClipInput(input) {
-      if (!input) return;
-      input.addEventListener('change', (e) => {
+    if (el.clipFiles) {
+      el.clipFiles.addEventListener('change', (e) => {
         stageClipFiles(e.target.files);
         e.target.value = '';
       });
     }
-    handleClipInput(el.clipFilesCapture);
-    handleClipInput(el.clipFilesLibrary);
     el.cancelEditBtn.addEventListener('click', () => { resetForm(); updateIdleStatus(); renderStatus(); });
     el.editExistingBtn.addEventListener('click', () => {
       if (el.editExistingBtn.dataset.id) startEdit(el.editExistingBtn.dataset.id);
