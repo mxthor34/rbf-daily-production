@@ -36,7 +36,7 @@
     "enabled": true,
     "text": "{date}  |  Eggs: {eggs}  |  Feed: {feed} lbs  |  Labor: {labor} hrs",
     "show_last_sec": 10,
-    "font_size": 40,
+    "font_size": 30,
     "font_color": "white",
     "box_color": "black@0.5",
     "y": "h*0.78"
