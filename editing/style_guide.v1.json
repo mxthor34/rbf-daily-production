@@ -38,7 +38,7 @@
   },
   "caption_template": "Daily production log — {date}. Eggs: {eggs} | Feed: {feed} lbs | Labor: {labor} hrs.",
   "store_link": "https://pamplinpoultry.square.site/#MHINDRMPEFO6PJ5IDTR4LFHN",
-  "hashtags": ["#RogueBranchFarm", "#FarmLife", "#PasturedPoultry", "#DailyFarmLog"],
+  "hashtags": ["#PasturedPoultry", "#DailyFarmLog"],
   "clip_order": "chronological_by_upload",
   "max_clip_sec": 30,
   "max_total_sec": 90,
