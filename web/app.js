@@ -808,6 +808,10 @@
       if (!Array.isArray(state.entries[savedIndex].clip_local_ids)) state.entries[savedIndex].clip_local_ids = [];
     }
 
+    // Capture staged clips before resetForm() clears them.
+    const stagedClips = selectedClips.slice();
+    selectedClips = [];
+
     saveState();
     resetForm();
     render();
@@ -821,11 +825,9 @@
       console.error('Sync failed before clip upload:', err);
     }
 
-    if (selectedClips.length) {
-      const clipsSnapshot = selectedClips.slice();
-      selectedClips = [];
+    if (stagedClips.length) {
       try {
-        const { serverIds, localIds } = await uploadStagedClips(recordId, workDate, employeeCode, clipsSnapshot);
+        const { serverIds, localIds } = await uploadStagedClips(recordId, workDate, employeeCode, stagedClips);
         const idx = state.entries.findIndex(e => e.record_id === recordId);
         if (idx !== -1) {
           if (serverIds.length) {
