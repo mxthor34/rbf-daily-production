@@ -15,6 +15,15 @@
   "audio_sample_rate": 44100,
   "keep_original_audio": true,
   "music_bed_file": null,
+  "intro_caption": {
+    "enabled": true,
+    "text": "chicken farm log - off-season layer hen flocks",
+    "duration_sec": 5,
+    "font_size": 36,
+    "font_color": "white",
+    "box_color": "black@0.5",
+    "y": "h*0.06"
+  },
   "intro_file": null,
   "outro_file": null,
   "watermark_file": "editing/assets/logo.png",

@@ -142,6 +142,20 @@ def add_overlays(video, dst, style, work_date, stats=None):
     text_esc = text.replace(":", "\\:").replace("'", "\\'")
 
     vf_parts = []
+    # Intro caption (top of frame, first N seconds).
+    ic = style.get("intro_caption", {})
+    if ic.get("enabled"):
+        ic_text = ic.get("text", "").replace(":", "\\:").replace("'", "\\'")
+        ic_box = ic.get("box_color", "black@0.5")
+        ic_fs = ic.get("font_size", 36)
+        ic_y = ic.get("y", "h*0.06")
+        ic_dur = ic.get("duration_sec", 5)
+        ic_fc = ic.get("font_color", "white")
+        ic_draw = ("drawtext=text='%s':fontsize=%d:fontcolor=%s:"
+                   "box=1:boxcolor=%s:boxborderw=8:x=(w-text_w)/2:y=%s:"
+                   "enable='between(t,0,%d)'" % (ic_text, ic_fs, ic_fc, ic_box, ic_y, ic_dur))
+        vf_parts.append(ic_draw)
+
     if lt.get("enabled"):
         box = lt.get("box_color", "black@0.5")
         fs = lt.get("font_size", 30)
