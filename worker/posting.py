@@ -208,3 +208,33 @@ def post_date(cfg, work_date, style, platforms, dry_run=False, force=False, auto
 
     print("Done. Run retention to delete posted finals: python worker/retention.py --date %s" % work_date)
     return True
+
+
+def post_all_pending(cfg, style, platforms, dry_run=False, force=False, auto_approve=False):
+    """Post every pending/pending_approval row that is past its 24h hold."""
+    import urllib.request, json
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/social_posts?status=in.(pending,pending_approval)&select=*"
+    headers = {
+        "apikey": cfg["supabase_anon_key"],
+        "Authorization": "Bearer " + (os.environ.get("RBF_SERVICE_ROLE_KEY") or cfg["supabase_anon_key"]),
+        "Accept": "application/json",
+        "Accept-Profile": "rbf",
+    }
+    if cfg.get("bridge_token"):
+        headers["x-bridge-token"] = cfg["bridge_token"]
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        print("could not fetch pending rows: %s" % e, file=sys.stderr)
+        return False
+
+    dates = sorted({r.get("work_date") for r in rows if r.get("work_date")})
+    if not dates:
+        print("No pending posts.")
+        return True
+    print("Pending dates: %s" % dates)
+    for d in dates:
+        post_date(cfg, d, style, platforms, dry_run=dry_run, force=force, auto_approve=auto_approve)
+    return True

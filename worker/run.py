@@ -51,6 +51,7 @@ def main(argv=None):
     parser.add_argument("--report", action="store_true", help="print clip inventory for the date")
     parser.add_argument("--process", action="store_true", help="run ffmpeg processing (Phase 2)")
     parser.add_argument("--post", action="store_true", help="post the final video to social platforms (Phase 3)")
+    parser.add_argument("--all-pending", action="store_true", help="post every pending/pending_approval row past its hold")
     parser.add_argument("--approve", action="store_true", help="bypass approval gate")
     parser.add_argument("--force", action="store_true", help="re-post even if already posted")
     parser.add_argument("--platforms", default="instagram,youtube", help="comma-separated platforms")
@@ -105,15 +106,20 @@ def main(argv=None):
             print("processing failed: %s" % e, file=sys.stderr)
             return 1
 
-    if args.post:
+    if args.post or args.all_pending:
         import posting
         import process as _p
         style = _p.load_style()
         platforms = [p.strip() for p in args.platforms.split(",") if p.strip()]
         try:
-            posting.post_date(cfg, args.date, style, platforms,
-                              dry_run=args.dry_run, force=args.force,
-                              auto_approve=args.approve)
+            if args.all_pending:
+                posting.post_all_pending(cfg, style, platforms,
+                                       dry_run=args.dry_run, force=args.force,
+                                       auto_approve=args.approve)
+            else:
+                posting.post_date(cfg, args.date, style, platforms,
+                                  dry_run=args.dry_run, force=args.force,
+                                  auto_approve=args.approve)
         except Exception as e:
             print("posting failed: %s" % e, file=sys.stderr)
             return 1
