@@ -40,7 +40,7 @@ This document is the human-readable source of truth for the visual/structural ru
 ## Description / Caption
 - Caption includes date, egg count, feed (lbs/day), labor (hours).
 - Video description features the farm store link:
-  `FARM STORE: https://pamplinpoultry.square.site/#MHINDRMPEFO6PJ5IDTR4LFHN`
+  `FARM STORE: https://www.pamplinpoultry.square.site/#MHINDRMPEFO6PJ5IDTR4LFHN`
 - Hashtags appended at the end.
 
 ## Content rules (do not post)
