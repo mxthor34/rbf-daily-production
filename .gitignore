@@ -10,3 +10,4 @@ web/config.js
 .DS_Store
 bridge/.bridge_token
 supabase/.temp/
+business_dashboard.html
