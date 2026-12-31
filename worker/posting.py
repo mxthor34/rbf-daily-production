@@ -85,8 +85,11 @@ def julian_date(work_date):
 
 def build_caption(style, work_date, stats):
     tpl = style.get("caption_template", "Daily production log — {date}.")
-    caption = tpl.format(date=work_date, eggs=stats["eggs"], feed=stats["feed"])
+    caption = tpl.format(date=work_date, eggs=stats["eggs"], feed=stats["feed"], labor=stats.get("labor", ""))
+    store_link = style.get("store_link")
     tags = " ".join(style.get("hashtags", []))
+    if store_link:
+        caption = caption + "\n\nFARM STORE:\n" + store_link
     if tags:
         caption = caption + "\n\n" + tags
     return caption
