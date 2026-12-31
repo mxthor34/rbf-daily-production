@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="900">
+<title>Business Dashboard - Transactions</title>
+<script src="vendor/chart.umd.min.js"></script>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f2f4f7;color:#1d2733;-webkit-font-smoothing:antialiased}
+header{padding:28px 32px 8px}
+h1{font-size:27px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:#69748a;font-size:13px}
+.kpis{padding:0 32px 16px}
+.kpis-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin:0 0 8px}
+.kpis-row:last-child{margin-bottom:0}
+.card{background:#fff;border:1px solid #e4e9f0;border-radius:10px;padding:7px 12px}
+.card .label{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#6b7787}
+.card .value{font-size:16px;font-weight:500;margin-top:2px}
+.card .hint{font-size:8px;color:#6b7787;margin-top:1px}
+.green{color:#15803d}
+.red{color:#b91c1c}
+.blue{color:#2563eb}
+.charts{display:grid;grid-template-columns:1.7fr 1fr 1fr;gap:12px;padding:0 32px 16px}
+.chart-card{background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:14px}
+.chart-card h3{margin:4px 2px 12px;font-size:14px}
+.chart-card .legend{display:flex;flex-direction:column;gap:1px;margin:8px 0 0}
+.chart-card .legend .row{display:flex;align-items:baseline;gap:8px;font-size:12px}
+.chart-card .legend .dot{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}
+.chart-card .legend .lbl{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chart-card .legend .num{margin-left:auto;text-align:right;color:#6b7787;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cf, .is{background:#fff;border:1px solid #e4e9f0;border-radius:12px;margin:0 32px 32px;padding:16px 18px;width:calc(100% - 64px)}
+.cf h2,.is h2{margin:0 0 2px;font-size:15px}
+.cf .cf-hdr,.is .cf-hdr{font-weight:650;font-size:13px;margin-top:6px}
+.cf .row,.is .row{display:flex;justify-content:flex-end;gap:6px;padding:3px 2px;border-bottom:1px solid #edf0f4;font-size:13px;font-variant-numeric:tabular-nums;align-items:baseline}
+.cf .row .l,.is .row .l{flex:0 0 auto;min-width:0}
+.cf .row .r,.is .row .r{flex:0 0 108px;text-align:right}
+.cf .row.bold,.is .row.bold{font-weight:700;border-top:1px solid #edf0f4;padding-top:4px}
+.recent{background:#fff;border:1px solid #e4e9f0;border-radius:12px;margin:0 32px 32px;border-collapse:collapse;width:calc(100% - 64px)}
+.recent th,.recent td{padding:9px 12px;text-align:left;font-size:13px;border-bottom:1px solid #edf0f4}
+.recent th{color:#6b7787;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.recent td.num{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:900px){.charts{grid-template-columns:1fr}}
+
+.statements{margin:0 32px 32px}
+.stmt-head{display:flex;align-items:baseline;gap:12px;margin:0 0 10px}
+.stmt-head h2{font-size:16px;margin:0}
+.stmt-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.stmt-col{background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:14px 18px;min-width:0}
+.stmt-col h3{margin:0 0 10px;font-size:14px}
+.stmt-quarters{display:flex;flex-direction:column;gap:14px}
+.stmt-q{border-top:1px solid #edf0f4;padding-top:8px}
+.stmt-q:first-child{border-top:0;padding-top:0}
+.cf-hdr,.is-hdr{font-weight:650;font-size:13px;margin:0 0 6px;color:#1d2733}
+.cf .row,.is .row,.stmt-col .row{display:flex;justify-content:space-between;gap:8px;padding:3px 2px;border-bottom:1px solid #edf0f4;font-size:12.5px;font-variant-numeric:tabular-nums;align-items:baseline}
+.stmt-col .row .l{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#475569}
+.stmt-col .row .r{flex:0 0 100px;text-align:right;color:#1d2733}
+.stmt-col .row.section{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7787;border-bottom:1px solid #cbd5e1;margin-top:6px}
+.stmt-col .row.section .r{display:none}
+.stmt-col .row.subtotal{font-weight:650;border-top:1px solid #cbd5e1;padding-top:4px}
+.stmt-col .row.total{font-weight:750;font-size:14px;border-top:2px solid #334155;padding-top:6px;color:#111827}
+.stmt-col .row.total .r{color:#111827}
+@media(max-width:900px){.stmt-grid{grid-template-columns:1fr}}
+
+
+.bs{margin:0 32px 32px;background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:16px 18px}
+.bs h2{margin:0 0 2px;font-size:15px}
+.bs .sub{color:#6b7787;font-size:12px;margin:0 0 12px}
+.bs .bs-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.bs .bs-col{min-width:0}
+.bs .sec{margin:0 0 12px}
+.bs .sec-hdr{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#1d2733;margin:10px 0 4px;border-bottom:2px solid #cbd5e1;padding-bottom:2px}
+.bs .row{display:flex;justify-content:space-between;gap:8px;padding:3px 2px;border-bottom:1px solid #edf0f4;font-size:12.5px;font-variant-numeric:tabular-nums;align-items:baseline}
+.bs .row .l{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#475569}
+.bs .row .r{flex:0 0 110px;text-align:right;color:#1d2733}
+.bs .row.subtotal{font-weight:650;border-top:1px solid #cbd5e1;padding-top:4px}
+.bs .row.total{font-weight:750;font-size:13.5px;border-top:2px solid #334155;padding-top:6px;color:#111827}
+.bs .row.total .r{color:#111827}
+.bs .row.check{font-weight:700;color:#16a034}
+.bs .empty{color:#94a3b8;font-style:italic;font-size:12px;padding:2px 0}
+@media(max-width:900px){.bs .bs-grid{grid-template-columns:1fr}}
+
+
+.statements{margin:0 32px 32px}
+.stmt-head{display:flex;align-items:baseline;gap:12px;margin:0 0 10px}
+.stmt-head h2{font-size:16px;margin:0}
+.stmt-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.stmt-col{background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:14px 18px;min-width:0}
+.stmt-col h3{margin:0 0 10px;font-size:14px}
+.stmt-quarters{display:flex;flex-direction:column;gap:14px}
+.stmt-q{border-top:1px solid #edf0f4;padding-top:8px}
+.stmt-q:first-child{border-top:0;padding-top:0}
+.cf-hdr,.is-hdr{font-weight:650;font-size:13px;margin:0 0 6px;color:#1d2733}
+.cf .row,.is .row,.stmt-col .row{display:flex;justify-content:space-between;gap:8px;padding:3px 2px;border-bottom:1px solid #edf0f4;font-size:12.5px;font-variant-numeric:tabular-nums;align-items:baseline}
+.stmt-col .row .l{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#475569}
+.stmt-col .row .r{flex:0 0 100px;text-align:right;color:#1d2733}
+.stmt-col .row.section{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7787;border-bottom:1px solid #cbd5e1;margin-top:6px}
+.stmt-col .row.section .r{display:none}
+.stmt-col .row.subtotal{font-weight:650;border-top:1px solid #cbd5e1;padding-top:4px}
+.stmt-col .row.total{font-weight:750;font-size:14px;border-top:2px solid #334155;padding-top:6px;color:#111827}
+.stmt-col .row.total .r{color:#111827}
+@media(max-width:900px){.stmt-grid{grid-template-columns:1fr}}
+
+
+.production{margin:0 32px 32px;background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:16px 18px}
+.production h2{margin:0 0 2px;font-size:15px}
+.production .prod-sub{color:#6b7787;font-size:12px;margin:0 0 12px}
+.prod-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 14px}
+.prod-card{background:#f8fafc;border:1px solid #e4e9f0;border-radius:9px;padding:7px 11px}
+.prod-card .label{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#6b7787}
+.prod-card .value{font-size:16px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.prod-card .hint{font-size:8px;color:#6b7787;margin-top:1px}
+.prod-table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+.prod-table th,.prod-table td{text-align:right;padding:6px 10px;border-bottom:1px solid #edf0f4}
+.prod-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7787}
+.prod-table th:first-child,.prod-table td:first-child{text-align:left}
+.prod-table tr:last-child td{border-bottom:0}
+.prod-note{color:#6b7787;font-size:11px;margin-top:10px}
+.prod-empty{color:#94a3b8;font-style:italic;font-size:12px;padding:6px 0}
+@media(max-width:900px){.production{margin:0 16px 24px}}
+
+
+.broiler{margin:0 32px 32px;background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:16px 18px}
+.broiler h2{margin:0 0 2px;font-size:15px}
+.broiler .broiler-sub{color:#6b7787;font-size:12px;margin:0 0 12px}
+.broiler-table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+.broiler-table th,.broiler-table td{text-align:right;padding:6px 10px;border-bottom:1px solid #edf0f4}
+.broiler-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7787}
+.broiler-table th:first-child,.broiler-table td:first-child{text-align:left}
+.broiler-table tr:last-child td{border-bottom:0}
+.broiler-empty{color:#94a3b8;font-style:italic;font-size:12px;padding:6px 0}
+.broiler-note{color:#6b7787;font-size:11px;margin-top:10px}
+@media(max-width:900px){.broiler{margin:0 16px 24px}}
+
+
+.prodtable{margin:0 32px 32px;background:#fff;border:1px solid #e4e9f0;border-radius:12px;padding:16px 18px}
+.prodtable h2{margin:0 0 2px;font-size:15px}
+.prodtable .sub{color:#6b7787;font-size:12px;margin:0 0 12px}
+.prodtable table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+.prodtable th,.prodtable td{text-align:right;padding:6px 10px;border-bottom:1px solid #edf0f4}
+.prodtable th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7787}
+.prodtable th:first-child,.prodtable td:first-child{text-align:left}
+.prodtable tr.total td{font-weight:700;border-top:2px solid #334155}
+.prodtable .empty{color:#94a3b8;font-style:italic;font-size:12px;padding:6px 0}
+@media(max-width:900px){.prodtable{margin:0 16px 24px}}
+
+</style>
+</head>
+<body>
+<header>
+  <h1>Business Dashboard — Rogue Branch Farm</h1>
+  <div class="sub">Transactions from <b>amex_transactions..ods</b> - Jan 05, 2026 - Dec 22, 2026</div>
+</header>
+<div class="kpis">
+  <div class="kpis-row">
+    <div class="card"><div class="label">Total Income</div><div class="value green">$92,630.64</div><div class="hint">sum of positive amounts</div></div>
+    <div class="card"><div class="label">Operating Income</div><div class="value green">$53,103.09</div><div class="hint">sum of positive amounts</div></div>
+    <div class="card"><div class="label">Total Expenses</div><div class="value red">$94,135.29</div><div class="hint">sum of negative amounts</div></div>
+    <div class="card"><div class="label">Operating Expenses</div><div class="value red">$44,073.72</div><div class="hint">feed + layer feed + chicks + labor + 15% of farm supply</div></div>
+    <div class="card"><div class="label">CapEx</div><div class="value red">$25,446.20</div><div class="hint">layer hens + farm equipment + egg washer + 85% of farm supply</div></div>
+    <div class="card"><div class="label">Net Income</div><div class="value blue">$-1,504.65</div><div class="hint">income - expenses</div></div>
+    <div class="card"><div class="label">Current Balance</div><div class="value">$308.32</div><div class="hint">ending balance of latest transaction</div></div>
+    <div class="card"><div class="label">Credit Balance</div><div class="value">$16,838.00</div><div class="hint">amex credit balance sheet</div></div>
+  </div>
+  <div class="kpis-row">
+    <div class="card"><div class="label">Total Egg Revenue</div><div class="value green">$9,081.09</div><div class="hint">BK + BT egg sale</div></div>
+    <div class="card"><div class="label">Egg Dozens - BK</div><div class="value">2,207.32</div><div class="hint">BK egg sale ÷ 3.5</div></div>
+    <div class="card"><div class="label">Egg Dozens - BT</div><div class="value">225.91</div><div class="hint">BT egg sale ÷ 6</div></div>
+    <div class="card"><div class="label">Egg Profitability</div><div class="value blue">$2,861.15</div><div class="hint">egg revenue - layer feed</div></div>
+  </div>
+  <div class="kpis-row">
+    <div class="card"><div class="label">Total Live Bird Sales</div><div class="value">$44,022.00</div><div class="hint">sum of live bird sale amounts</div></div>
+    <div class="card"><div class="label">Cumulative Chicken Count</div><div class="value">4,402.20</div><div class="hint">live bird sales ÷ $10</div></div>
+    <div class="card"><div class="label">Feed Per Bird</div><div class="value">$4.62</div><div class="hint">lbs/bird 17.77</div></div>
+    <div class="card"><div class="label">Labor Per Bird</div><div class="value">$1.25</div><div class="hint">labor cost per bird</div></div>
+  </div>
+</div>
+<div class="charts">
+  <div class="chart-card"><h3>Monthly by Category</h3><canvas id="c1" width="600" height="360"></canvas></div>
+  <div class="chart-card"><h3>Monthly Income vs Expenses</h3><canvas id="c3" width="600" height="320"></canvas></div>
+  <div class="chart-card"><h3>Expenses by Category</h3><svg id="c2svg" width="100%" height="300" viewBox="0 0 380 300" xmlns="http://www.w3.org/2000/svg"><path d="M150.00,40.00 A110,110 0 0,1 257.50,126.68 L218.41,135.16 A70,70 0 0,0 150.00,80.00 Z" fill="#4ade80"><title>feed: $20,333.71</title></path><path d="M257.50,126.68 A110,110 0 0,1 244.49,206.32 L210.13,185.84 A70,70 0 0,0 218.41,135.16 Z" fill="#fb7185"><title>chicks: $11,252.85</title></path><path d="M244.49,206.32 A110,110 0 0,1 205.33,245.07 L185.21,210.50 A70,70 0 0,0 210.13,185.84 Z" fill="#38bdf8"><title>farm equipment: $7,585.00</title></path><path d="M205.33,245.07 A110,110 0 0,1 153.59,259.94 L152.29,219.96 A70,70 0 0,0 185.21,210.50 Z" fill="#ec4899"><title>layer hens: $7,406.50</title></path><path d="M153.59,259.94 A110,110 0 0,1 103.69,249.78 L120.53,213.49 A70,70 0 0,0 152.29,219.96 Z" fill="#2563eb"><title>fsa: $7,000.00</title></path><path d="M103.69,249.78 A110,110 0 0,1 66.46,221.56 L96.84,195.54 A70,70 0 0,0 120.53,213.49 Z" fill="#16a034"><title>loc: $6,411.38</title></path><path d="M66.46,221.56 A110,110 0 0,1 44.69,181.79 L82.99,170.23 A70,70 0 0,0 96.84,195.54 Z" fill="#ea580c"><title>layer feed: $6,219.94</title></path><path d="M44.69,181.79 A110,110 0 0,1 40.68,137.75 L80.44,142.20 A70,70 0 0,0 82.99,170.23 Z" fill="#f472b6"><title>egg washer: $6,064.48</title></path><path d="M40.68,137.75 A110,110 0 0,1 52.34,99.38 L87.85,117.79 A70,70 0 0,0 80.44,142.20 Z" fill="#db2777"><title>labor: $5,492.48</title></path><path d="M52.34,99.38 A110,110 0 0,1 75.19,69.35 L102.40,98.68 A70,70 0 0,0 87.85,117.79 Z" fill="#fbbf24"><title>farm supply: $5,164.96</title></path><path d="M75.19,69.35 A110,110 0 0,1 101.02,51.51 L118.83,87.32 A70,70 0 0,0 102.40,98.68 Z" fill="#fb7185"><title>owner draw: $4,290.00</title></path><path d="M101.02,51.51 A110,110 0 0,1 116.49,45.23 L128.68,83.33 A70,70 0 0,0 118.83,87.32 Z" fill="#a78bfa"><title>credit interest: $2,276.80</title></path><path d="M116.49,45.23 A110,110 0 0,1 129.72,41.89 L137.09,81.20 A70,70 0 0,0 128.68,83.33 Z" fill="#a78bfa"><title>utilities: $1,858.66</title></path><path d="M129.72,41.89 A110,110 0 0,1 135.74,40.93 L140.93,80.59 A70,70 0 0,0 137.09,81.20 Z" fill="#84cc16"><title>office: $831.23</title></path><path d="M135.74,40.93 A110,110 0 0,1 141.58,40.32 L144.64,80.21 A70,70 0 0,0 140.93,80.59 Z" fill="#60a5fa"><title>lawn services: $800.00</title></path><path d="M141.58,40.32 A110,110 0 0,1 145.98,40.07 L147.44,80.05 A70,70 0 0,0 144.64,80.21 Z" fill="#94a3b8"><title>lease: $600.00</title></path><path d="M145.98,40.07 A110,110 0 0,1 149.87,40.00 L149.92,80.00 A70,70 0 0,0 147.44,80.05 Z" fill="#d97706"><title>gas: $530.07</title></path><path d="M149.87,40.00 A110,110 0 0,1 150.00,40.00 L150.00,80.00 A70,70 0 0,0 149.92,80.00 Z" fill="#dc2626"><title>fees: $17.07</title></path><path d="M150.00,40.00 A110,110 0 0,1 150.00,40.00 L150.00,80.00 A70,70 0 0,0 150.00,80.00 Z" fill="#059669"><title>interest: $0.16</title></path></svg><div class="legend"><div class='row bold'><span class='dot' style='background:#6d28d9'></span><span class='lbl'>Liabilities</span><span class='num'>$15,705.25</span></div><div class='row'><span class='dot' style='background:#8b5cf6'></span><span class='lbl'>fsa</span><span class='num'>$7,000.00</span></div><div class='row'><span class='dot' style='background:#a78bfa'></span><span class='lbl'>loc</span><span class='num'>$6,411.38</span></div><div class='row'><span class='dot' style='background:#c4b5fd'></span><span class='lbl'>credit interest</span><span class='num'>$2,276.80</span></div><div class='row'><span class='dot' style='background:#d6bcfc'></span><span class='lbl'>fees</span><span class='num'>$17.07</span></div><div class='row bold'><span class='dot' style='background:#0ea5e9'></span><span class='lbl'>COGS</span><span class='num'>$37,079.04</span></div><div class='row'><span class='dot' style='background:#38bdf8'></span><span class='lbl'>feed</span><span class='num'>$20,333.71</span></div><div class='row'><span class='dot' style='background:#60a5fa'></span><span class='lbl'>chicks</span><span class='num'>$11,252.85</span></div><div class='row'><span class='dot' style='background:#93c5fd'></span><span class='lbl'>labor</span><span class='num'>$5,492.48</span></div><div class='row'><span class='dot' style='background:#4ade80'></span><span class='lbl'>farm equipment</span><span class='num'>$7,585.00</span></div><div class='row'><span class='dot' style='background:#a78bfa'></span><span class='lbl'>layer hens</span><span class='num'>$7,406.50</span></div><div class='row'><span class='dot' style='background:#f472b6'></span><span class='lbl'>egg washer</span><span class='num'>$6,064.48</span></div><div class='row'><span class='dot' style='background:#94a3b8'></span><span class='lbl'>farm supply</span><span class='num'>$5,164.96</span></div><div class='row'><span class='dot' style='background:#38bdf8'></span><span class='lbl'>layer feed</span><span class='num'>$6,219.94</span></div><div class='row'><span class='dot' style='background:#fbbf24'></span><span class='lbl'>owner draw</span><span class='num'>$4,290.00</span></div><div class='row'><span class='dot' style='background:#4ade80'></span><span class='lbl'>utilities</span><span class='num'>$1,858.66</span></div><div class='row'><span class='dot' style='background:#a78bfa'></span><span class='lbl'>office</span><span class='num'>$831.23</span></div><div class='row'><span class='dot' style='background:#f472b6'></span><span class='lbl'>lawn services</span><span class='num'>$800.00</span></div><div class='row'><span class='dot' style='background:#94a3b8'></span><span class='lbl'>gas</span><span class='num'>$530.07</span></div><div class='row'><span class='dot' style='background:#38bdf8'></span><span class='lbl'>interest</span><span class='num'>$0.16</span></div></div></div>
+</div>
+</div>
+<section class="statements">
+  <div class="stmt-head"><h2>Financial Statements</h2><span class="sub">Period: Jan 05, 2026 - Dec 22, 2026 - derived (monthly)</span></div>
+  <div class="stmt-grid">
+    <div class="stmt-col cf"><h3>Statement of Cash Flows</h3><div class="stmt-quarters">
+  <div class='stmt-q'><div class='cf-hdr'>December 2026 (Dec 01 - Dec 31)</div>
+    <div class='row'><span class='l'>live bird sale</span><span class='r'>$+1,800.00</span></div>
+    <div class='row'><span class='l'>layer feed</span><span class='r'>$-1,149.21</span></div>
+    <div class='row'><span class='l'>loc</span><span class='r'>$-777.34</span></div>
+    <div class='row'><span class='l'>lease</span><span class='r'>$-600.00</span></div>
+    <div class='row'><span class='l'>contributed capital</span><span class='r'>$+400.00</span></div>
+    <div class='row'><span class='l'>BK egg sale</span><span class='r'>$+374.50</span></div>
+    <div class='row'><span class='l'>BT egg sale</span><span class='r'>$+273.00</span></div>
+    <div class='row'><span class='l'>feed</span><span class='r'>$-200.00</span></div>
+    <div class='row'><span class='l'>fees</span><span class='r'>$-7.00</span></div>
+    <div class='row'><span class='l'>Net cash from operating activities</span><span class='r'>$+113.95</span></div>
+    <div class='row'><span class='l'>Cash Flows from Investing Activities</span><span class='r'>$0.00</span></div>
+    <div class='row'><span class='l'>Cash Flows from Financing Activities</span><span class='r'>$0.00</span></div>
+    <div class='row'><span class='l'>Net Change in Cash</span><span class='r'>$+113.95</span></div>
+    <div class='row'><span class='l'>Ending Cash Balance</span><span class='r'>$0.00</span></div>
+  </div>
+    </div></div>
+    <div class="stmt-col is"><h3>Income Statement</h3><div class="stmt-quarters">
+  <div class='stmt-q'><div class='is-hdr'>December 2026 (Dec 01 - Dec 31)</div>
+    <div class='row section'><span class='l'>Income</span><span class='r'></span></div>
+    <div class='row row'><span class='l'>live bird sale</span><span class='r'>$1,800.00</span></div>
+    <div class='row row'><span class='l'>contributed capital</span><span class='r'>$400.00</span></div>
+    <div class='row row'><span class='l'>BK egg sale</span><span class='r'>$374.50</span></div>
+    <div class='row row'><span class='l'>BT egg sale</span><span class='r'>$273.00</span></div>
+    <div class='row subtotal'><span class='l'>Total Income</span><span class='r'>$2,847.50</span></div>
+    <div class='row section'><span class='l'>Expenses</span><span class='r'></span></div>
+    <div class='row row'><span class='l'>layer feed</span><span class='r'>$1,149.21</span></div>
+    <div class='row row'><span class='l'>loc</span><span class='r'>$777.34</span></div>
+    <div class='row row'><span class='l'>lease</span><span class='r'>$600.00</span></div>
+    <div class='row row'><span class='l'>feed</span><span class='r'>$200.00</span></div>
+    <div class='row row'><span class='l'>fees</span><span class='r'>$7.00</span></div>
+    <div class='row subtotal'><span class='l'>Total Expenses</span><span class='r'>$-2,733.55</span></div>
+    <div class='row total'><span class='l'>Net Income</span><span class='r'>$+113.95</span></div>
+  </div>
+    </div></div>
+  </div>
+</section>
+<table class="recent"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th><th>Balance</th></tr></thead><tbody>
+  <tr><td>Dec 22, 2026</td><td>Check: Withdrawal</td><td>layer feed</td><td class='num'>-347.76</td><td class='num'></td></tr>
+  <tr><td>Dec 21, 2026</td><td>Check: Withdrawal</td><td>lease</td><td class='num'>-600.00</td><td class='num'></td></tr>
+  <tr><td>Dec 14, 2026</td><td>Check: Withdrawal</td><td>layer feed</td><td class='num'>-383.90</td><td class='num'></td></tr>
+  <tr><td>Dec 12, 2026</td><td>BANKSYNC STANDARD</td><td>fees</td><td class='num'>-7.00</td><td class='num'></td></tr>
+  <tr><td>Dec 11, 2026</td><td>Check Deposit</td><td>BK egg sale</td><td class='num'>+374.50</td><td class='num'></td></tr>
+  <tr><td>Dec 11, 2026</td><td>Check Deposit</td><td>live bird sale</td><td class='num'>+1800.00</td><td class='num'></td></tr>
+  <tr><td>Dec 07, 2026</td><td>Online Transfer / Payment: Debit to AMERICAN EXPRESS - ROGUE BRANCH FARM LLC</td><td>loc</td><td class='num'>-777.34</td><td class='num'></td></tr>
+  <tr><td>Dec 07, 2026</td><td>Check: Withdrawal</td><td>feed</td><td class='num'>-200.00</td><td class='num'></td></tr>
+  <tr><td>Dec 07, 2026</td><td>Check: Withdrawal</td><td>layer feed</td><td class='num'>-417.55</td><td class='num'></td></tr>
+  <tr><td>Dec 04, 2026</td><td>Online Transfer / Payment: Credit from Virginia FCU - MAX THORESON</td><td>contributed capital</td><td class='num'>+400.00</td><td class='num'></td></tr>
+</tbody></table>
+<script>
+window.DASH = {"stats": {"income": 92630.64, "expense": 94135.29, "net": -1504.65, "count": 285, "current_balance": 308.3199999999997, "credit_balance": 16838.0, "capex": 25446.2, "cps_capex": 0.0, "office_expense": 831.2300000000001, "utilities_expense": 1858.6599999999999, "feed_cost_per_bird": 4.62, "feed_lbs_per_bird": 17.77, "labor_per_bird": 1.25, "operating_income": 53103.09, "operating_expenses": 44073.72, "peak": 13553.58, "range": "Jan 05, 2026 - Dec 22, 2026", "live_bird_sales": 44022.0, "chicken_count": 4402.2, "total_egg_revenue": 9081.09, "doz_eggs_bk": 2207.32, "doz_eggs_bt": 225.91, "layer_feed_total": -6219.9400000000005, "egg_profitability": 2861.15, "total_birds_processed": 0.0, "revenue_per_bird": 0.0, "total_costs_per_bird": 0.0, "profit_per_bird": 0.0}, "monthly": {"labels": ["Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026"], "net": [929.16, 6583.57, -8269.04, -2215.02, 3855.22, 192.68, -8959.66, -863.64, 5919.21, -3755.7, 4964.62, 113.95], "income": [2400.57, 15504.01, 10102.72, 3099.22, 13546.58, 6446.96, 3930.74, 7242.27, 15175.4, 5434.21, 6900.46, 2847.5], "expense": [-1471.41, -8920.44, -18371.76, -5314.24, -9691.36, -6254.28, -12890.4, -8105.91, -9256.19, -9189.91, -1935.84, -2733.55], "series": [{"label": "BK egg sale", "stack": "main", "color": "#16a034", "data": [0.0, 0.0, 0.0, 0.0, 316.25, 975.06, 1355.12, 806.4, 1155.0, 1460.55, 1282.75, 374.5]}, {"label": "BT egg sale", "stack": "main", "color": "#84cc16", "data": [0.0, 0.0, 0.0, 98.0, 96.0, 359.46, 140.0, 64.0, 149.0, 0.0, 176.0, 273.0]}, {"label": "chicks", "stack": "main", "color": "#fb7185", "data": [-1305.85, 0.0, -2056.0, -1747.0, -783.0, -1351.0, -1120.0, -560.0, 0.0, -2330.0, 0.0, 0.0]}, {"label": "contributed capital", "stack": "main", "color": "#94a3b8", "data": [1000.0, 11500.0, 1300.0, 0.0, 0.0, 700.0, 1800.0, 1000.0, 10000.0, 0.0, 0.0, 400.0]}, {"label": "credit interest", "stack": "main", "color": "#a78bfa", "data": [0.0, -149.07, -144.7, -4.69, -178.29, -217.72, -214.22, -308.68, -319.72, -374.28, -365.43, 0.0]}, {"label": "egg washer", "stack": "main", "color": "#f472b6", "data": [0.0, 0.0, -6064.48, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, {"label": "farm equipment", "stack": "main", "color": "#38bdf8", "data": [0.0, -3792.5, -3792.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, {"label": "farm supply", "stack": "main", "color": "#fbbf24", "data": [-130.67, -174.4, -2332.17, -630.63, -437.05, -488.22, -130.02, -202.76, -123.59, -515.45, 0.0, 0.0]}, {"label": "feed", "stack": "main", "color": "#4ade80", "data": [0.0, -1126.83, -1643.4, -195.78, -3117.22, -84.19, -1457.18, -4692.11, -4227.95, -3101.05, -488.0, -200.0]}, {"label": "fees", "stack": "main", "color": "#dc2626", "data": [0.0, 0.0, 0.0, 0.0, -10.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.07, -7.0]}, {"label": "fsa", "stack": "main", "color": "#2563eb", "data": [0.0, 0.0, 0.0, 0.0, 0.0, -3000.0, -4000.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, {"label": "gas", "stack": "main", "color": "#d97706", "data": [-34.89, -56.04, -239.87, -150.72, -48.55, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, {"label": "interest", "stack": "main", "color": "#059669", "data": [0.57, 4.01, 2.72, 1.22, 2.33, 2.28, 5.62, 1.87, 1.4, 3.66, 1.71, 0.0]}, {"label": "labor", "stack": "main", "color": "#db2777", "data": [0.0, 0.0, -216.0, -749.0, -620.0, -640.0, -640.0, -667.48, -1080.0, -600.0, -280.0, 0.0]}, {"label": "lawn services", "stack": "main", "color": "#60a5fa", "data": [0.0, 0.0, 0.0, -160.0, 0.0, -160.0, -320.0, -160.0, 0.0, 0.0, 0.0, 0.0]}, {"label": "layer feed", "stack": "main", "color": "#ea580c", "data": [0.0, 0.0, -504.6, -479.6, -748.93, 0.0, -814.65, -589.55, -479.6, -1453.8, 0.0, -1149.21]}, {"label": "layer hens", "stack": "main", "color": "#ec4899", "data": [0.0, -720.0, -717.5, -600.0, 0.0, 0.0, -3269.0, 0.0, -2100.0, 0.0, 0.0, 0.0]}, {"label": "lease", "stack": "main", "color": "#94a3b8", "data": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -600.0]}, {"label": "live bird sale", "stack": "main", "color": "#a3e635", "data": [1400.0, 3000.0, 0.0, 3000.0, 11132.0, 4410.0, 630.0, 5370.0, 3870.0, 3970.0, 5440.0, 1800.0]}, {"label": "loc", "stack": "main", "color": "#16a034", "data": [0.0, 0.0, 8800.0, 0.0, -1417.34, 0.0, -887.34, -887.34, -887.34, -777.34, -777.34, -777.34]}, {"label": "office", "stack": "main", "color": "#84cc16", "data": [0.0, -144.59, -160.54, -195.17, -40.98, -112.99, -37.99, -37.99, -37.99, -37.99, -25.0, 0.0]}, {"label": "owner draw", "stack": "main", "color": "#fb7185", "data": [0.0, -1600.0, -500.0, 0.0, 10.0, -200.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, {"label": "payment", "stack": "main", "color": "#94a3b8", "data": [0.0, 1000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, {"label": "utilities", "stack": "main", "color": "#a78bfa", "data": [0.0, -1157.01, 0.0, -401.65, -300.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}]}, "c2_svg": "<svg id=\"c2svg\" width=\"100%\" height=\"300\" viewBox=\"0 0 380 300\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M150.00,40.00 A110,110 0 0,1 257.50,126.68 L218.41,135.16 A70,70 0 0,0 150.00,80.00 Z\" fill=\"#4ade80\"><title>feed: $20,333.71</title></path><path d=\"M257.50,126.68 A110,110 0 0,1 244.49,206.32 L210.13,185.84 A70,70 0 0,0 218.41,135.16 Z\" fill=\"#fb7185\"><title>chicks: $11,252.85</title></path><path d=\"M244.49,206.32 A110,110 0 0,1 205.33,245.07 L185.21,210.50 A70,70 0 0,0 210.13,185.84 Z\" fill=\"#38bdf8\"><title>farm equipment: $7,585.00</title></path><path d=\"M205.33,245.07 A110,110 0 0,1 153.59,259.94 L152.29,219.96 A70,70 0 0,0 185.21,210.50 Z\" fill=\"#ec4899\"><title>layer hens: $7,406.50</title></path><path d=\"M153.59,259.94 A110,110 0 0,1 103.69,249.78 L120.53,213.49 A70,70 0 0,0 152.29,219.96 Z\" fill=\"#2563eb\"><title>fsa: $7,000.00</title></path><path d=\"M103.69,249.78 A110,110 0 0,1 66.46,221.56 L96.84,195.54 A70,70 0 0,0 120.53,213.49 Z\" fill=\"#16a034\"><title>loc: $6,411.38</title></path><path d=\"M66.46,221.56 A110,110 0 0,1 44.69,181.79 L82.99,170.23 A70,70 0 0,0 96.84,195.54 Z\" fill=\"#ea580c\"><title>layer feed: $6,219.94</title></path><path d=\"M44.69,181.79 A110,110 0 0,1 40.68,137.75 L80.44,142.20 A70,70 0 0,0 82.99,170.23 Z\" fill=\"#f472b6\"><title>egg washer: $6,064.48</title></path><path d=\"M40.68,137.75 A110,110 0 0,1 52.34,99.38 L87.85,117.79 A70,70 0 0,0 80.44,142.20 Z\" fill=\"#db2777\"><title>labor: $5,492.48</title></path><path d=\"M52.34,99.38 A110,110 0 0,1 75.19,69.35 L102.40,98.68 A70,70 0 0,0 87.85,117.79 Z\" fill=\"#fbbf24\"><title>farm supply: $5,164.96</title></path><path d=\"M75.19,69.35 A110,110 0 0,1 101.02,51.51 L118.83,87.32 A70,70 0 0,0 102.40,98.68 Z\" fill=\"#fb7185\"><title>owner draw: $4,290.00</title></path><path d=\"M101.02,51.51 A110,110 0 0,1 116.49,45.23 L128.68,83.33 A70,70 0 0,0 118.83,87.32 Z\" fill=\"#a78bfa\"><title>credit interest: $2,276.80</title></path><path d=\"M116.49,45.23 A110,110 0 0,1 129.72,41.89 L137.09,81.20 A70,70 0 0,0 128.68,83.33 Z\" fill=\"#a78bfa\"><title>utilities: $1,858.66</title></path><path d=\"M129.72,41.89 A110,110 0 0,1 135.74,40.93 L140.93,80.59 A70,70 0 0,0 137.09,81.20 Z\" fill=\"#84cc16\"><title>office: $831.23</title></path><path d=\"M135.74,40.93 A110,110 0 0,1 141.58,40.32 L144.64,80.21 A70,70 0 0,0 140.93,80.59 Z\" fill=\"#60a5fa\"><title>lawn services: $800.00</title></path><path d=\"M141.58,40.32 A110,110 0 0,1 145.98,40.07 L147.44,80.05 A70,70 0 0,0 144.64,80.21 Z\" fill=\"#94a3b8\"><title>lease: $600.00</title></path><path d=\"M145.98,40.07 A110,110 0 0,1 149.87,40.00 L149.92,80.00 A70,70 0 0,0 147.44,80.05 Z\" fill=\"#d97706\"><title>gas: $530.07</title></path><path d=\"M149.87,40.00 A110,110 0 0,1 150.00,40.00 L150.00,80.00 A70,70 0 0,0 149.92,80.00 Z\" fill=\"#dc2626\"><title>fees: $17.07</title></path><path d=\"M150.00,40.00 A110,110 0 0,1 150.00,40.00 L150.00,80.00 A70,70 0 0,0 150.00,80.00 Z\" fill=\"#059669\"><title>interest: $0.16</title></path></svg>", "c2_legend": "<div class=\"legend\"><div class='row bold'><span class='dot' style='background:#6d28d9'></span><span class='lbl'>Liabilities</span><span class='num'>$15,705.25</span></div><div class='row'><span class='dot' style='background:#8b5cf6'></span><span class='lbl'>fsa</span><span class='num'>$7,000.00</span></div><div class='row'><span class='dot' style='background:#a78bfa'></span><span class='lbl'>loc</span><span class='num'>$6,411.38</span></div><div class='row'><span class='dot' style='background:#c4b5fd'></span><span class='lbl'>credit interest</span><span class='num'>$2,276.80</span></div><div class='row'><span class='dot' style='background:#d6bcfc'></span><span class='lbl'>fees</span><span class='num'>$17.07</span></div><div class='row bold'><span class='dot' style='background:#0ea5e9'></span><span class='lbl'>COGS</span><span class='num'>$37,079.04</span></div><div class='row'><span class='dot' style='background:#38bdf8'></span><span class='lbl'>feed</span><span class='num'>$20,333.71</span></div><div class='row'><span class='dot' style='background:#60a5fa'></span><span class='lbl'>chicks</span><span class='num'>$11,252.85</span></div><div class='row'><span class='dot' style='background:#93c5fd'></span><span class='lbl'>labor</span><span class='num'>$5,492.48</span></div><div class='row'><span class='dot' style='background:#4ade80'></span><span class='lbl'>farm equipment</span><span class='num'>$7,585.00</span></div><div class='row'><span class='dot' style='background:#a78bfa'></span><span class='lbl'>layer hens</span><span class='num'>$7,406.50</span></div><div class='row'><span class='dot' style='background:#f472b6'></span><span class='lbl'>egg washer</span><span class='num'>$6,064.48</span></div><div class='row'><span class='dot' style='background:#94a3b8'></span><span class='lbl'>farm supply</span><span class='num'>$5,164.96</span></div><div class='row'><span class='dot' style='background:#38bdf8'></span><span class='lbl'>layer feed</span><span class='num'>$6,219.94</span></div><div class='row'><span class='dot' style='background:#fbbf24'></span><span class='lbl'>owner draw</span><span class='num'>$4,290.00</span></div><div class='row'><span class='dot' style='background:#4ade80'></span><span class='lbl'>utilities</span><span class='num'>$1,858.66</span></div><div class='row'><span class='dot' style='background:#a78bfa'></span><span class='lbl'>office</span><span class='num'>$831.23</span></div><div class='row'><span class='dot' style='background:#f472b6'></span><span class='lbl'>lawn services</span><span class='num'>$800.00</span></div><div class='row'><span class='dot' style='background:#94a3b8'></span><span class='lbl'>gas</span><span class='num'>$530.07</span></div><div class='row'><span class='dot' style='background:#38bdf8'></span><span class='lbl'>interest</span><span class='num'>$0.16</span></div></div>", "quarters": [{"label": "December 2026 (Dec 01 - Dec 31)", "cf_rows": [["live bird sale", "$+1,800.00"], ["layer feed", "$-1,149.21"], ["loc", "$-777.34"], ["lease", "$-600.00"], ["contributed capital", "$+400.00"], ["BK egg sale", "$+374.50"], ["BT egg sale", "$+273.00"], ["feed", "$-200.00"], ["fees", "$-7.00"], ["Net cash from operating activities", "$+113.95"], ["Cash Flows from Investing Activities", "$0.00"], ["Cash Flows from Financing Activities", "$0.00"], ["Net Change in Cash", "$+113.95"], ["Ending Cash Balance", "$0.00"]], "is_rows": [["Income", "", "section"], ["live bird sale", "$1,800.00", "row"], ["contributed capital", "$400.00", "row"], ["BK egg sale", "$374.50", "row"], ["BT egg sale", "$273.00", "row"], ["Total Income", "$2,847.50", "subtotal"], ["Expenses", "", "section"], ["layer feed", "$1,149.21", "row"], ["loc", "$777.34", "row"], ["lease", "$600.00", "row"], ["feed", "$200.00", "row"], ["fees", "$7.00", "row"], ["Total Expenses", "$-2,733.55", "subtotal"], ["Net Income", "$+113.95", "total"]]}], "recent": [{"date": "Dec 22, 2026", "desc": "Check: Withdrawal", "amount": "-347.76", "balance": "", "positive": false, "category": "layer feed"}, {"date": "Dec 21, 2026", "desc": "Check: Withdrawal", "amount": "-600.00", "balance": "", "positive": false, "category": "lease"}, {"date": "Dec 14, 2026", "desc": "Check: Withdrawal", "amount": "-383.90", "balance": "", "positive": false, "category": "layer feed"}, {"date": "Dec 12, 2026", "desc": "BANKSYNC STANDARD", "amount": "-7.00", "balance": "", "positive": false, "category": "fees"}, {"date": "Dec 11, 2026", "desc": "Check Deposit", "amount": "+374.50", "balance": "", "positive": true, "category": "BK egg sale"}, {"date": "Dec 11, 2026", "desc": "Check Deposit", "amount": "+1800.00", "balance": "", "positive": true, "category": "live bird sale"}, {"date": "Dec 07, 2026", "desc": "Online Transfer / Payment: Debit to AMERICAN EXPRESS - ROGUE BRANCH FARM LLC", "amount": "-777.34", "balance": "", "positive": false, "category": "loc"}, {"date": "Dec 07, 2026", "desc": "Check: Withdrawal", "amount": "-200.00", "balance": "", "positive": false, "category": "feed"}, {"date": "Dec 07, 2026", "desc": "Check: Withdrawal", "amount": "-417.55", "balance": "", "positive": false, "category": "layer feed"}, {"date": "Dec 04, 2026", "desc": "Online Transfer / Payment: Credit from Virginia FCU - MAX THORESON", "amount": "+400.00", "balance": "", "positive": true, "category": "contributed capital"}], "source": "amex_transactions..ods", "production": {"stats": {"days_reported": 26, "days_with_video": 0, "posts_this_month": 0, "first_date": "2026-12-02", "last_date": "2026-12-27", "feed_lbs_total": 4910.0, "broiler_feed_avg_7d": 0.0, "layer_feed_avg_7d": 170.0, "eggs_avg_7d": 123.3, "hours_avg_7d": 0.31, "avg_layer_cash_per_day": 1.64, "chicks_died_total": 0, "layer_mortality_total": 0, "broiler_mortality_total": 0, "eggs_collected_total": 2629, "hours_worked_total": 14.15, "broiler_labor_hours_total": 0.0, "layer_labor_hours_total": 14.15, "egg_wash_pack_hours_total": 0.0, "shelter1_moves": 0, "shelter2_moves": 2, "feed_lbs_avg": 188.85, "eggs_avg": 101.1, "hours_avg": 0.54, "feed_lbs_per_dozen": 22.412, "hours_per_dozen": 0.065, "eggs_per_hour": 185.8, "last_submission_at": "2026-12-28T01:16:45.108+00:00", "contributors": 1}, "daily": [{"date": "2026-12-27", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 175.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 175.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 161, "hours_worked": 0.4, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.4, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 13.043, "hours_per_dozen": 0.03, "reporters": 1}, {"date": "2026-12-26", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 160.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 160.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 145, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 13.241, "hours_per_dozen": 0.025, "reporters": 1}, {"date": "2026-12-25", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 160.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 160.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 161, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 11.925, "hours_per_dozen": 0.022, "reporters": 1}, {"date": "2026-12-24", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 160.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 160.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 94, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 20.426, "hours_per_dozen": 0.038, "reporters": 1}, {"date": "2026-12-23", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 175.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 175.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 104, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 20.192, "hours_per_dozen": 0.035, "reporters": 1}, {"date": "2026-12-22", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 160.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 160.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 94, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 20.426, "hours_per_dozen": 0.038, "reporters": 1}, {"date": "2026-12-21", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 200.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 200.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 104, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 23.077, "hours_per_dozen": 0.035, "reporters": 1}, {"date": "2026-12-20", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 50.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 50.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 98, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 6.122, "hours_per_dozen": 0.037, "reporters": 1}, {"date": "2026-12-19", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 165.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 165.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 85, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 23.294, "hours_per_dozen": 0.042, "reporters": 1}, {"date": "2026-12-18", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 180.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 180.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 94, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 22.979, "hours_per_dozen": 0.038, "reporters": 1}, {"date": "2026-12-17", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 190.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 190.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 94, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 24.255, "hours_per_dozen": 0.038, "reporters": 1}, {"date": "2026-12-16", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 190.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 190.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 67, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 34.03, "hours_per_dozen": 0.054, "reporters": 1}, {"date": "2026-12-15", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 200.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 200.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 84, "hours_worked": 0.3, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.3, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 28.571, "hours_per_dozen": 0.043, "reporters": 1}, {"date": "2026-12-14", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 200.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 200.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 102, "hours_worked": 0.5, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.5, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 23.529, "hours_per_dozen": 0.059, "reporters": 1}, {"date": "2026-12-13", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 225.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 225.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 81, "hours_worked": 0.4, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.4, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 33.333, "hours_per_dozen": 0.059, "reporters": 1}, {"date": "2026-12-12", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 150.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 150.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 82, "hours_worked": 0.5, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.5, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 21.951, "hours_per_dozen": 0.073, "reporters": 1}, {"date": "2026-12-11", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 210.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 210.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 94, "hours_worked": 0.5, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.5, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 26.809, "hours_per_dozen": 0.064, "reporters": 1}, {"date": "2026-12-10", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 200.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 200.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 94, "hours_worked": 0.5, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.5, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 25.532, "hours_per_dozen": 0.064, "reporters": 1}, {"date": "2026-12-09", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 225.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 225.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 83, "hours_worked": 0.5, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.5, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 32.53, "hours_per_dozen": 0.072, "reporters": 1}, {"date": "2026-12-08", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 220.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 220.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 93, "hours_worked": 0.5, "broiler_labor_hours": 0.0, "layer_labor_hours": 0.5, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 28.387, "hours_per_dozen": 0.065, "reporters": 1}, {"date": "2026-12-07", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 240.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 240.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 108, "hours_worked": 1.0, "broiler_labor_hours": 0.0, "layer_labor_hours": 1.0, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 26.667, "hours_per_dozen": 0.111, "reporters": 1}, {"date": "2026-12-06", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 200.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 200.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 89, "hours_worked": 1.0, "broiler_labor_hours": 0.0, "layer_labor_hours": 1.0, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": true, "feed_lbs_per_dozen": 26.966, "hours_per_dozen": 0.135, "reporters": 1}, {"date": "2026-12-05", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 200.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 200.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 104, "hours_worked": 1.0, "broiler_labor_hours": 0.0, "layer_labor_hours": 1.0, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 23.077, "hours_per_dozen": 0.115, "reporters": 1}, {"date": "2026-12-04", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 225.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 225.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 106, "hours_worked": 1.0, "broiler_labor_hours": 0.0, "layer_labor_hours": 1.0, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 25.472, "hours_per_dozen": 0.113, "reporters": 1}, {"date": "2026-12-03", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 250.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 250.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 98, "hours_worked": 1.5, "broiler_labor_hours": 0.0, "layer_labor_hours": 1.5, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": true, "feed_lbs_per_dozen": 30.612, "hours_per_dozen": 0.184, "reporters": 1}, {"date": "2026-12-02", "clip_count": 0, "video_url": "", "video_platforms": [], "thumbnail_url": "", "posted_at": "", "feed_lbs": 200.0, "broiler_feed_lbs": 0.0, "layer_feed_lbs": 200.0, "chicks_died": 0, "layer_mortality_count": 0, "broiler_mortality_count": 0, "eggs_collected": 110, "hours_worked": 1.25, "broiler_labor_hours": 0.0, "layer_labor_hours": 1.25, "egg_wash_pack_hours": 0.0, "shelter1_moved": false, "shelter2_moved": false, "feed_lbs_per_dozen": 21.818, "hours_per_dozen": 0.136, "reporters": 1}], "source": "employee daily production submissions (Supabase)"}};
+(function(){
+  var d = window.DASH;
+  new Chart(document.getElementById('c1'), {
+    type: 'bar',
+    data: {
+      labels: d.monthly.labels,
+      datasets: [{ label: 'Net', data: d.monthly.net, type: 'line', order: 1,
+        borderColor: '#2563eb', backgroundColor: '#2563eb', fill: false,
+        borderWidth: 3, tension: 0.35, pointRadius: 4 }].concat(
+        d.monthly.series.map(function(s){ return { label: s.label, data: s.data,
+          backgroundColor: s.color, order: 2, stack: 'main' }; }))
+    },
+    options: { plugins: { legend: { position: 'top' } }, scales: { x: { stacked: true }, y: { beginAtZero: true } } }
+  });
+  var m3 = d.monthly;
+  new Chart(document.getElementById('c3'), {
+    type: 'line',
+    data: {
+      labels: m3.labels,
+      datasets: [
+        { label: 'Income', data: m3.income, borderColor: '#16a034', backgroundColor: '#16a034', fill: false, tension: 0.35, order: 2 },
+        { label: 'Expenses', data: m3.expense, borderColor: '#dc2626', backgroundColor: '#dc2626', fill: false, tension: 0.35, order: 2 }
+      ]
+    },
+    options: { plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true } } }
+  });
+})();
+</script>
+<section class="bs">
+  <h2>Balance Sheet</h2>
+  <div class='sub'>As of 2026-12-02</div>
+  <div class='bs-grid'>
+  <div class='bs-col'>
+    <div class='sec'><div class='sec-hdr'>Current Assets</div>
+    <div class='row hdr'><span class='l'>Asset</span><span class='c age'>Age (yrs)</span><span class='c dep'>Annual Dep.</span><span class='r'>Value</span></div>
+    <div class='row'><span class='l'>Broiler Flock</span><span class='c age'></span><span class='c dep'></span><span class='r'>$500.00</span></div>
+    <div class='row'><span class='l'>Cash</span><span class='c age'></span><span class='c dep'></span><span class='r'>$308.32</span></div>
+    <div class='row'><span class='l'>Accounts Receivable</span><span class='c age'></span><span class='c dep'></span><span class='r'>$2,200.00</span></div>
+    <div class='row subtotal'><span class='l'>Total Current Assets</span><span class='c age'></span><span class='c dep'></span><span class='r'>$3,008.32</span></div>
+    </div>
+    <div class='sec'><div class='sec-hdr'>Non-Current Assets</div>
+    <div class='row hdr'><span class='l'>Asset</span><span class='c age'>Age (yrs)</span><span class='c dep'>Annual Dep.</span><span class='r'>Value</span></div>
+    <div class='row'><span class='l'>Steel Building Workspace</span><span class='c age'></span><span class='c dep'></span><span class='r'>$13,000.00</span></div>
+    <div class='row'><span class='l'>Walk-in Cooler + CoolBot</span><span class='c age'>5</span><span class='c dep'>$200.00</span><span class='r'>$2,000.00</span></div>
+    <div class='row'><span class='l'>Egg Washer</span><span class='c age'>1</span><span class='c dep'>$600.00</span><span class='r'>$6,000.00</span></div>
+    <div class='row'><span class='l'>Kubota RTV-X1130</span><span class='c age'>2</span><span class='c dep'>$2,300.00</span><span class='r'>$23,000.00</span></div>
+    <div class='row'><span class='l'>2007 Honda Ridgeline</span><span class='c age'>3</span><span class='c dep'>$700.00</span><span class='r'>$7,000.00</span></div>
+    <div class='row'><span class='l'>Farm Tools</span><span class='c age'></span><span class='c dep'></span><span class='r'>$500.00</span></div>
+    <div class='row'><span class='l'>Pasture Shelters (2)</span><span class='c age'>2</span><span class='c dep'>$2,200.00</span><span class='r'>$22,000.00</span></div>
+    <div class='row'><span class='l'>Feed Bins (5)</span><span class='c age'>4</span><span class='c dep'>$200.00</span><span class='r'>$2,000.00</span></div>
+    <div class='row'><span class='l'>Farm House</span><span class='c age'></span><span class='c dep'></span><span class='r'>$50,000.00</span></div>
+    <div class='row'><span class='l'>Layer Hens (850)</span><span class='c age'>0.8</span><span class='c dep'></span><span class='r'>$10,200.00</span></div>
+    <div class='row subtotal'><span class='l'>Total Non-Current Assets</span><span class='c age'></span><span class='c dep'></span><span class='r'>$135,700.00</span></div>
+    </div>
+    <div class='sec'><div class='sec-hdr'>Intangible Assets</div>
+    <div class='row hdr'><span class='l'>Asset</span><span class='c age'>Age (yrs)</span><span class='c dep'>Annual Dep.</span><span class='r'>Value</span></div>
+    <div class='row'><span class='l'>Farm Lease</span><span class='c age'></span><span class='c dep'></span><span class='r'>$600.00</span></div>
+    <div class='row'><span class='l'>Poultry Permit</span><span class='c age'></span><span class='c dep'></span><span class='r'>$100.00</span></div>
+    <div class='row'><span class='l'>ERP Infrastructure</span><span class='c age'></span><span class='c dep'></span><span class='r'>$1,000.00</span></div>
+    <div class='row'><span class='l'>PP Live Bird Contract</span><span class='c age'></span><span class='c dep'></span><span class='r'>$0.00</span></div>
+    <div class='row'><span class='l'>CHKPS Co-op Membership</span><span class='c age'></span><span class='c dep'></span><span class='r'>$0.00</span></div>
+    <div class='row'><span class='l'>Goodwill</span><span class='c age'></span><span class='c dep'></span><span class='r'>$50,000.00</span></div>
+    <div class='row subtotal'><span class='l'>Total Intangible Assets</span><span class='c age'></span><span class='c dep'></span><span class='r'>$51,700.00</span></div>
+    </div>
+    <div class='row total'><span class='l'>Total Assets</span><span class='c age'></span><span class='c dep'></span><span class='r'>$190,408.32</span></div>
+  </div>
+  <div class='bs-col'>
+    <div class='sec'><div class='sec-hdr'>Current Liabilities</div>
+    <div class='row'><span class='l'>AMEX Credit Balance</span><span class='r'>$18,338.00</span></div>
+    <div class='row'><span class='l'>AMEX Line of Credit</span><span class='r'>$2,243.94</span></div>
+    <div class='row subtotal'><span class='l'>Total Current Liabilities</span><span class='r'>$20,581.94</span></div>
+    </div>
+    <div class='sec'><div class='sec-hdr'>Non-Current Liabilities</div>
+    <div class='row'><span class='l'>FSA Loan</span><span class='r'>$23,400.00</span></div>
+    <div class='row subtotal'><span class='l'>Total Non-Current Liabilities</span><span class='r'>$23,400.00</span></div>
+    </div>
+    <div class='row subtotal'><span class='l'>Total Liabilities</span><span class='r'>$43,981.94</span></div>
+    <div class='sec'><div class='sec-hdr'>Equity</div>
+    <div class='row'><span class='l'>Max Thoreson Equity</span><span class='r'>$146,426.38</span></div>
+    <div class='row subtotal'><span class='l'>Total Equity</span><span class='r'>$146,426.38</span></div>
+    </div>
+    <div class='row total'><span class='l'>Total Liabilities &amp; Equity</span><span class='r'>$190,408.32</span></div>
+    <div class='row check'><span class='l'>Check (Assets - L&amp;E)</span><span class='r'>$0.00</span></div>
+  </div>
+  </div>
+</section>
+<section class="production" id="daily-production">
+  <h2>Daily Production — Rogue Branch Farm</h2>
+  <div class="prod-sub">Employee-reported production data (separate from the financial figures above). 26 days from 1 reporter(s); last submission 2026-12-28 01:16:45.</div>
+  <div class="prod-kpis">
+    <div class="prod-card"><div class="label">Days Reported</div><div class="value">26</div><div class="hint">2026-12-02 to 2026-12-27</div></div>
+    <div class="prod-card"><div class="label">Broiler Feed (Avg)</div><div class="value">0.00 lbs</div><div class="hint">last 7 reported days</div></div>
+    <div class="prod-card"><div class="label">Layer Feed (Avg)</div><div class="value">170.00 lbs</div><div class="hint">last 7 reported days</div></div>
+    <div class="prod-card"><div class="label">Total Feed</div><div class="value">4,910.00 lbs</div><div class="hint">broiler + layer · 188.85 lbs/day</div></div>
+    <div class="prod-card"><div class="label">Layer Mortality Count</div><div class="value">0</div><div class="hint">total reported</div></div>
+    <div class="prod-card"><div class="label">Broiler Mortality Count</div><div class="value">0</div><div class="hint">total reported</div></div>
+    <div class="prod-card"><div class="label">Eggs Collected (Avg)</div><div class="value">123.3</div><div class="hint">last 7 reported days</div></div>
+    <div class="prod-card"><div class="label">Avg Hours Worked</div><div class="value">0.31</div><div class="hint">last 7 reported days</div></div>
+    <div class="prod-card"><div class="label">Avg Layer Cash Per Day</div><div class="value blue">$1.64</div><div class="hint">7-day avg · eggs revenue − labor − layer feed</div></div>
+    <div class="prod-card"><div class="label">Days with Video</div><div class="value">0</div><div class="hint">days reporting clips</div></div>
+    <div class="prod-card"><div class="label">Days Posted</div><div class="value">0</div><div class="hint">days with a posted daily video</div></div>
+  </div>
+  <table class="prod-table">
+    <thead><tr><th>Date</th><th>Broiler (lbs)</th><th>Layer (lbs)</th><th>Layer Mort</th><th>Broiler Mort</th><th>Eggs</th><th>B.Labor</th><th>L.Labor</th><th>Wash/Pack</th><th>Shelters</th><th>Clips</th></tr></thead>
+    <tbody>
+      <tr><td>2026-12-27</td><td>0.00</td><td>175.00</td><td>0</td><td>0</td><td>161</td><td>0.00</td><td>0.40</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-26</td><td>0.00</td><td>160.00</td><td>0</td><td>0</td><td>145</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-25</td><td>0.00</td><td>160.00</td><td>0</td><td>0</td><td>161</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-24</td><td>0.00</td><td>160.00</td><td>0</td><td>0</td><td>94</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-23</td><td>0.00</td><td>175.00</td><td>0</td><td>0</td><td>104</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-22</td><td>0.00</td><td>160.00</td><td>0</td><td>0</td><td>94</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-21</td><td>0.00</td><td>200.00</td><td>0</td><td>0</td><td>104</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-20</td><td>0.00</td><td>50.00</td><td>0</td><td>0</td><td>98</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-19</td><td>0.00</td><td>165.00</td><td>0</td><td>0</td><td>85</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-18</td><td>0.00</td><td>180.00</td><td>0</td><td>0</td><td>94</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-17</td><td>0.00</td><td>190.00</td><td>0</td><td>0</td><td>94</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-16</td><td>0.00</td><td>190.00</td><td>0</td><td>0</td><td>67</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-15</td><td>0.00</td><td>200.00</td><td>0</td><td>0</td><td>84</td><td>0.00</td><td>0.30</td><td>0.00</td><td>—</td><td>0</td></tr>
+      <tr><td>2026-12-14</td><td>0.00</td><td>200.00</td><td>0</td><td>0</td><td>102</td><td>0.00</td><td>0.50</td><td>0.00</td><td>—</td><td>0</td></tr>
+    </tbody>
+  </table>
+  <div class="prod-note">Showing the 14 most recent reporting days. Every submission and edit is audit-logged server-side.</div>
+</section>
+<section class="broiler" id="broiler-tracker">
+  <h2>Broiler Tracker — 2027 Flocks</h2>
+  <div class="broiler-sub">Per-flock tracking (age, cumulative feed, mortality, finished weight). Updated from PWA daily reports.</div>
+  <table class="broiler-table">
+    <thead><tr><th>Flock</th><th>Age (days)</th><th>Cumulative Feed (lbs)</th><th>Mortality</th><th>Avg Finished Weight</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Flock 1</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+      <tr><td>Flock 2</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+      <tr><td>Flock 3</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+      <tr><td>Flock 4</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+      <tr><td>Flock 5</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+      <tr><td>Flock 6</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+      <tr><td>Flock 7</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+      <tr><td>Flock 8</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+      <tr><td>Flock 9</td><td>0</td><td>0.0</td><td>0</td><td>—</td><td>not started</td></tr>
+    </tbody>
+  </table>
+  <div class="broiler-note">Showing 9 flock(s). Daily reports from the PWA append feed and mortality; finished weight is reported at processing.</div>
+</section>
+</body>
+</html>
