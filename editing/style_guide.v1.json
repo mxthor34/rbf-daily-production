@@ -1,7 +1,8 @@
 {
-  "version": 1,
+  "version": 2,
   "name": "RBF Daily Production Log",
-  "target_duration_sec": { "min": 15, "max": 90 },
+  "description": "Simple, raw farm footage. Hard cuts, no music, original audio. 9:16 Reels.",
+  "target_duration_sec": { "min": 5, "max": 90 },
   "aspect_ratio": "9:16",
   "width": 1080,
   "height": 1920,
@@ -12,32 +13,44 @@
   "audio_codec": "aac",
   "audio_bitrate": "128k",
   "audio_sample_rate": 44100,
-  "intro_file": "editing/assets/intro.mp4",
-  "outro_file": "editing/assets/outro.mp4",
+  "keep_original_audio": true,
+  "music_bed_file": null,
+  "intro_file": null,
+  "outro_file": null,
   "watermark_file": "editing/assets/logo.png",
-  "watermark_position": "bottom-right",
-  "watermark_opacity": 0.6,
-  "watermark_scale": 0.18,
-  "music_bed_file": "editing/assets/bed.mp3",
-  "music_bed_volume": 0.12,
-  "transition": { "type": "fade", "duration_sec": 0.4 },
+  "watermark_position": "top-right",
+  "watermark_opacity": 0.85,
+  "watermark_scale": 0.15,
+  "watermark_show_last_sec": 10,
+  "transition": { "type": "none", "duration_sec": 0 },
   "lower_third": {
     "enabled": true,
-    "text": "Rogue Branch Farm  |  {date}",
-    "duration_sec": 4,
-    "font_size": 34,
+    "text": "{date}  |  Eggs: {eggs}  |  Feed: {feed} lbs  |  Labor: {labor} hrs",
+    "show_last_sec": 10,
+    "font_size": 30,
     "font_color": "white",
-    "box_color": "black@0.45",
-    "y": "h*0.88"
+    "box_color": "black@0.5",
+    "y": "h*0.90"
   },
   "clip_normalization": {
     "scale": "1080:1920:force_original_aspect_ratio=decrease",
     "pad": true
   },
-  "caption_template": "Daily production log — {date}. {eggs} eggs collected, {feed} lbs feed. #RogueBranchFarm #FarmLife #PasturedPoultry",
+  "caption_template": "Daily production log — {date}. Eggs: {eggs} | Feed: {feed} lbs | Labor: {labor} hrs. #RogueBranchFarm #FarmLife #PasturedPoultry",
   "hashtags": ["#RogueBranchFarm", "#FarmLife", "#PasturedPoultry", "#DailyFarmLog"],
+  "clip_order": "chronological_by_upload",
+  "max_clip_sec": 30,
+  "max_total_sec": 90,
+  "skip_if_no_clips": true,
+  "hold_before_post_hours": 24,
+  "content_rules": [
+    "No human faces",
+    "No license plates",
+    "No injured animals",
+    "No content that could read as an animal-welfare issue"
+  ],
   "platforms": {
     "instagram": { "media_type": "REELS", "share_to_feed": true },
-    "youtube": { "privacy": "public", "category_id": "22", "playlist": "RBF Daily Production Log" }
+    "youtube": { "privacy": "unlisted", "category_id": "22", "playlist": "RBF Daily Production Log" }
   }
 }

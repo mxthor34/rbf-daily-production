@@ -14,9 +14,9 @@ import process
 
 
 def fetch_production_stats(cfg, work_date):
-    """Aggregate eggs/feed for caption. Returns dict."""
+    """Aggregate eggs/feed/labor for caption. Returns dict."""
     import urllib.request
-    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/daily_production?work_date=eq.%s&select=eggs_collected,broiler_feed_lbs,layer_feed_lbs" % work_date
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/daily_production?work_date=eq.%s&select=eggs_collected,broiler_feed_lbs,layer_feed_lbs,broiler_labor_hours,layer_labor_hours,egg_wash_pack_hours" % work_date
     headers = {
         "apikey": cfg["supabase_anon_key"],
         "Authorization": "Bearer " + (os.environ.get("RBF_SERVICE_ROLE_KEY") or cfg["supabase_anon_key"]),
@@ -33,7 +33,8 @@ def fetch_production_stats(cfg, work_date):
         rows = []
     eggs = sum((r.get("eggs_collected") or 0) for r in rows)
     feed = sum((r.get("broiler_feed_lbs") or 0) + (r.get("layer_feed_lbs") or 0) for r in rows)
-    return {"eggs": eggs, "feed": round(feed, 1), "reporters": len(rows)}
+    labor = sum((r.get("broiler_labor_hours") or 0) + (r.get("layer_labor_hours") or 0) + (r.get("egg_wash_pack_hours") or 0) for r in rows)
+    return {"eggs": eggs, "feed": round(feed, 1), "labor": round(labor, 1), "reporters": len(rows)}
 
 
 def fetch_post_rows(cfg, work_date):
@@ -95,11 +96,28 @@ def post_date(cfg, work_date, style, platforms, dry_run=False, force=False, auto
     caption = build_caption(style, work_date, stats)
     title = "RBF Daily Production Log — %s" % work_date
 
-    # Approval gate.
+    # Approval gate / 24-hour hold.
+    hold_hours = style.get("hold_before_post_hours", 24)
     for r in rows:
-        if r.get("status") == "pending_approval" and not (auto_approve or force):
-            print("  %s: pending approval. Re-run with --approve to post." % r.get("platform"))
-            return False
+        if r.get("status") == "posted" and not force:
+            continue
+        if r.get("status") in ("pending_approval", "pending"):
+            # Enforce hold window unless forced.
+            if not force:
+                created = r.get("created_at")
+                if created:
+                    try:
+                        from datetime import datetime, timezone, timedelta
+                        ct = datetime.fromisoformat(str(created).replace("Z", "+00:00"))
+                        if datetime.now(timezone.utc) < ct + timedelta(hours=hold_hours):
+                            remaining = (ct + timedelta(hours=hold_hours) - datetime.now(timezone.utc)).total_seconds() / 3600.0
+                            print("  %s: holding for %.1f more hours (24h hold). Use --force to bypass." % (r.get("platform"), remaining))
+                            return False
+                    except Exception:
+                        pass
+            if r.get("status") == "pending_approval" and not (auto_approve or force):
+                print("  %s: pending approval. Re-run with --approve to post." % r.get("platform"))
+                return False
 
     for platform in platforms:
         row = next((r for r in rows if r.get("platform") == platform), None)

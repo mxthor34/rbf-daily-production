@@ -118,38 +118,54 @@ def add_intro_outro(video, dst, style):
     concat_clips(clips, dst)
 
 
-def add_overlays(video, dst, style, work_date):
+def add_overlays(video, dst, style, work_date, stats=None):
+    stats = stats or {}
     w, h = style["width"], style["height"]
+    dur_total = None
+    try:
+        dur_total = __import__("subprocess").check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", video], text=True).strip()
+        dur_total = float(dur_total)
+    except Exception:
+        dur_total = 60.0
+    show_last = style.get("lower_third", {}).get("show_last_sec", 10)
+    start_t = max(0.0, dur_total - show_last)
+
+    # Caption text with counters (shown only in final N seconds).
+    lt = style.get("lower_third", {})
+    text_tpl = lt.get("text", "")
+    text = (text_tpl.replace("{date}", work_date)
+                    .replace("{eggs}", str(stats.get("eggs", "")))
+                    .replace("{feed}", str(stats.get("feed", "")))
+                    .replace("{labor}", str(stats.get("labor", ""))))
+    text_esc = text.replace(":", "\\:").replace("'", "\\'")
+
     vf_parts = []
-    # watermark
+    if lt.get("enabled"):
+        box = lt.get("box_color", "black@0.5")
+        fs = lt.get("font_size", 30)
+        y = lt.get("y", "h*0.90")
+        fc = lt.get("font_color", "white")
+        draw = ("drawtext=text='%s':fontsize=%d:fontcolor=%s:"
+                "box=1:boxcolor=%s:boxborderw=8:x=(w-text_w)/2:y=%s:"
+                "enable='between(t,%.2f,%.2f)'" % (text_esc, fs, fc, box, y, start_t, dur_total))
+        vf_parts.append(draw)
+
     wm = style.get("watermark_file")
     wm_path = None
     if wm:
         wm_path = wm if os.path.isabs(wm) else os.path.join(HERE, wm)
         if not os.path.exists(wm_path):
             wm_path = None
-    # lower third
-    lt = style.get("lower_third", {})
-    if lt.get("enabled"):
-        text = lt.get("text", "").replace("{date}", work_date)
-        # escape for drawtext
-        text_esc = text.replace(":", "\\:").replace("'", "\\'")
-        box = lt.get("box_color", "black@0.45")
-        fs = lt.get("font_size", 34)
-        y = lt.get("y", "h*0.88")
-        dur = lt.get("duration_sec", 4)
-        draw = ("drawtext=text='%s':fontsize=%d:fontcolor=%s:"
-                "box=1:boxcolor=%s:boxborderw=8:x=(w-text_w)/2:y=%s:"
-                "enable='between(t,0,%d)'" % (text_esc, fs, lt.get("font_color", "white"), box, y, dur))
-        vf_parts.append(draw)
 
     if wm_path:
-        # overlay watermark at bottom-right
-        scale_w = int(w * style.get("watermark_scale", 0.18))
-        opacity = style.get("watermark_opacity", 0.6)
-        # Use filter_complex for overlay.
+        scale_w = int(w * style.get("watermark_scale", 0.15))
+        opacity = style.get("watermark_opacity", 0.85)
+        wm_start = max(0.0, dur_total - style.get("watermark_show_last_sec", 10))
+        # overlay only in last N seconds
         fc = ("[1:v]scale=%d:-1,format=rgba,colorchannelmixer=aa=%s[wm];"
-              "[0:v][wm]overlay=W-w-24:H-h-24" % (scale_w, opacity))
+              "[0:v][wm]overlay=W-w-24:24:enable='between(t,%.2f,%.2f)'" % (scale_w, opacity, wm_start, dur_total))
         if vf_parts:
             fc = fc + "," + ",".join(vf_parts)
         run_ffmpeg([
@@ -215,7 +231,30 @@ def make_thumbnail(video, dst):
     ])
 
 
-def process_clips(clip_paths, work_date, style, out_dir, dry_run=False):
+def fetch_production_stats(cfg, work_date):
+    import urllib.request, json
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/daily_production?work_date=eq.%s&select=eggs_collected,broiler_feed_lbs,layer_feed_lbs,broiler_labor_hours,layer_labor_hours,egg_wash_pack_hours" % work_date
+    headers = {
+        "apikey": cfg["supabase_anon_key"],
+        "Authorization": "Bearer " + (os.environ.get("RBF_SERVICE_ROLE_KEY") or cfg["supabase_anon_key"]),
+        "Accept": "application/json",
+        "Accept-Profile": "rbf",
+    }
+    if cfg.get("bridge_token"):
+        headers["x-bridge-token"] = cfg["bridge_token"]
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        rows = []
+    eggs = sum((r.get("eggs_collected") or 0) for r in rows)
+    feed = sum((r.get("broiler_feed_lbs") or 0) + (r.get("layer_feed_lbs") or 0) for r in rows)
+    labor = sum((r.get("broiler_labor_hours") or 0) + (r.get("layer_labor_hours") or 0) + (r.get("egg_wash_pack_hours") or 0) for r in rows)
+    return {"eggs": eggs, "feed": round(feed, 1), "labor": round(labor, 1)}
+
+
+def process_clips(clip_paths, work_date, style, out_dir, dry_run=False, stats=None):
     """Returns dict: {final_path, thumb_path, duration}."""
     if not have_ffmpeg():
         raise RuntimeError("ffmpeg/ffprobe not found. Install ffmpeg or set FFMPEG_BIN/FFPROBE_BIN.")
@@ -234,7 +273,7 @@ def process_clips(clip_paths, work_date, style, out_dir, dry_run=False):
     add_intro_outro(base, with_io, style)
     # 4. overlays
     overlaid = os.path.join(out_dir, "overlaid.mp4")
-    add_overlays(with_io, overlaid, style, work_date)
+    add_overlays(with_io, overlaid, style, work_date, stats=stats)
     # 5. music
     final = os.path.join(out_dir, "final.mp4")
     mix_music(overlaid, final, style)
@@ -269,7 +308,7 @@ def create_signed_url(cfg, bucket, path, expires_in=3600):
 
 def fetch_media(cfg, work_date):
     import urllib.request, json
-    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/production_media?work_date=eq.%s&status=in.(uploaded,processing)&select=*" % work_date
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/production_media?work_date=eq.%s&status=in.(uploaded,processing)&select=*&order=created_at.asc" % work_date
     headers = {
         "apikey": cfg["supabase_anon_key"],
         "Authorization": "Bearer " + (os.environ.get("RBF_SERVICE_ROLE_KEY") or cfg["supabase_anon_key"]),
@@ -363,7 +402,8 @@ def run_date(cfg, work_date, style, dry_run=False, out_dir=None):
         print("  no clips downloaded — aborting.")
         return {"error": "no clips downloaded"}
 
-    result = process_clips(clip_paths, work_date, style, os.path.join(tmp, "work"), dry_run=dry_run)
+    stats = fetch_production_stats(cfg, work_date)
+    result = process_clips(clip_paths, work_date, style, os.path.join(tmp, "work"), dry_run=dry_run, stats=stats)
     print("  final: %s (%.1fs)" % (result["final_path"], result["duration"]))
 
     if dry_run:
