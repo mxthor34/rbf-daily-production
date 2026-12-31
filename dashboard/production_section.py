@@ -40,6 +40,16 @@ PROD_CSS = """
 """
 
 
+# Current feed inventory on the farm (lbs). Daily production logs subtract from
+# these as feed is used, so the scorecards track remaining stock.
+# Starting inventory before all logged usage, so that after subtracting every
+# daily production log the scorecard shows the current on-hand level:
+#   broiler: 0 lbs on hand (0 used historically)
+#   layer:   1970 lbs on hand (4910 lbs used historically)
+BROILER_FEED_STOCK_LBS = 0.0
+LAYER_FEED_STOCK_LBS = 6880.0
+
+
 def _num(value, cast=float):
     try:
         raw = str(value).strip().replace(",", "")
@@ -422,6 +432,10 @@ def compute(records, media=None, posts=None, supabase_url=None, supabase_key=Non
     days_with_video = sum(1 for d in daily if d.get("clip_count", 0) > 0)
     posts_this_month = sum(1 for d in daily if d.get("video_platforms"))
     total_feed = sum(d["feed_lbs"] for d in daily)
+    total_broiler_feed_used = sum(d["broiler_feed_lbs"] for d in daily)
+    total_layer_feed_used = sum(d["layer_feed_lbs"] for d in daily)
+    broiler_feed_in_stock = BROILER_FEED_STOCK_LBS - total_broiler_feed_used
+    layer_feed_in_stock = LAYER_FEED_STOCK_LBS - total_layer_feed_used
     total_broiler_labor = sum(d["broiler_labor_hours"] for d in daily)
     total_layer_labor = sum(d["layer_labor_hours"] for d in daily)
     total_eggwash = sum(d["egg_wash_pack_hours"] for d in daily)
@@ -447,6 +461,10 @@ def compute(records, media=None, posts=None, supabase_url=None, supabase_key=Non
         "first_date": daily[-1]["date"] if daily else "",
         "last_date": daily[0]["date"] if daily else "",
         "feed_lbs_total": round(total_feed, 2),
+        "broiler_feed_used_total": round(total_broiler_feed_used, 2),
+        "layer_feed_used_total": round(total_layer_feed_used, 2),
+        "broiler_feed_in_stock": round(broiler_feed_in_stock, 2),
+        "layer_feed_in_stock": round(layer_feed_in_stock, 2),
         "broiler_feed_avg_7d": round(broiler_avg_7d, 2),
         "layer_feed_avg_7d": round(layer_avg_7d, 2),
         "eggs_avg_7d": round(eggs_avg_7d, 1),
@@ -501,8 +519,10 @@ def render(stats, daily):
              "last 7 reported days"),
         card("Layer Feed (Avg)", "%s lbs" % format(stats["layer_feed_avg_7d"], ",.2f"),
              "last 7 reported days"),
-        card("Total Feed", "%s lbs" % format(stats["feed_lbs_total"], ",.2f"),
-             "broiler + layer · %s lbs/day" % format(stats["feed_lbs_avg"], ",.2f")),
+        card("Broiler Feed (lbs)", "%s lbs" % format(stats["broiler_feed_in_stock"], ",.2f"),
+             "in stock · %s lbs used" % format(stats["broiler_feed_used_total"], ",.2f")),
+        card("Layer Feed (lbs)", "%s lbs" % format(stats["layer_feed_in_stock"], ",.2f"),
+             "in stock · %s lbs used" % format(stats["layer_feed_used_total"], ",.2f")),
         card("Layer Mortality Count", format(stats["layer_mortality_total"], ","),
              "total reported"),
         card("Broiler Mortality Count", format(stats["broiler_mortality_total"], ","),
