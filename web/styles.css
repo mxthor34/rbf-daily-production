@@ -400,6 +400,13 @@ input:focus-visible {
   .panel { padding: 20px; }
 }
 
+.clip-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.clip-list li { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; padding: 4px 0; border-bottom: 1px solid var(--border, #e4e9f0); }
+.clip-list .clip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-list .clip-meta { color: var(--muted, #6b7787); font-size: 0.78rem; white-space: nowrap; }
+.clip-list .clip-remove { background: none; border: none; color: #c0392b; cursor: pointer; font-size: 0.8rem; }
+#clipUploadProgress { width: 100%; margin-top: 8px; }
+
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
 }

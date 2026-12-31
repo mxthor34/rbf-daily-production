@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "RBF Daily Production Log",
+  "target_duration_sec": { "min": 15, "max": 90 },
+  "aspect_ratio": "9:16",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "video_codec": "libx264",
+  "video_preset": "fast",
+  "video_crf": 23,
+  "audio_codec": "aac",
+  "audio_bitrate": "128k",
+  "audio_sample_rate": 44100,
+  "intro_file": "editing/assets/intro.mp4",
+  "outro_file": "editing/assets/outro.mp4",
+  "watermark_file": "editing/assets/logo.png",
+  "watermark_position": "bottom-right",
+  "watermark_opacity": 0.6,
+  "watermark_scale": 0.18,
+  "music_bed_file": "editing/assets/bed.mp3",
+  "music_bed_volume": 0.12,
+  "transition": { "type": "fade", "duration_sec": 0.4 },
+  "lower_third": {
+    "enabled": true,
+    "text": "Rogue Branch Farm  |  {date}",
+    "duration_sec": 4,
+    "font_size": 34,
+    "font_color": "white",
+    "box_color": "black@0.45",
+    "y": "h*0.88"
+  },
+  "clip_normalization": {
+    "scale": "1080:1920:force_original_aspect_ratio=decrease",
+    "pad": true
+  },
+  "caption_template": "Daily production log — {date}. {eggs} eggs collected, {feed} lbs feed. #RogueBranchFarm #FarmLife #PasturedPoultry",
+  "hashtags": ["#RogueBranchFarm", "#FarmLife", "#PasturedPoultry", "#DailyFarmLog"],
+  "platforms": {
+    "instagram": { "media_type": "REELS", "share_to_feed": true },
+    "youtube": { "privacy": "public", "category_id": "22", "playlist": "RBF Daily Production Log" }
+  }
+}

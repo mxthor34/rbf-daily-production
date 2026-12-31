@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Orchestrate posting a day's final video to Instagram + YouTube."""
+import json
+import os
+import sys
+import tempfile
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(HERE, "worker"))
+sys.path.insert(0, os.path.join(HERE, "bridge"))
+
+import process
+
+
+def fetch_production_stats(cfg, work_date):
+    """Aggregate eggs/feed for caption. Returns dict."""
+    import urllib.request
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/daily_production?work_date=eq.%s&select=eggs_collected,broiler_feed_lbs,layer_feed_lbs" % work_date
+    headers = {
+        "apikey": cfg["supabase_anon_key"],
+        "Authorization": "Bearer " + (os.environ.get("RBF_SERVICE_ROLE_KEY") or cfg["supabase_anon_key"]),
+        "Accept": "application/json",
+        "Accept-Profile": "rbf",
+    }
+    if cfg.get("bridge_token"):
+        headers["x-bridge-token"] = cfg["bridge_token"]
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        rows = []
+    eggs = sum((r.get("eggs_collected") or 0) for r in rows)
+    feed = sum((r.get("broiler_feed_lbs") or 0) + (r.get("layer_feed_lbs") or 0) for r in rows)
+    return {"eggs": eggs, "feed": round(feed, 1), "reporters": len(rows)}
+
+
+def fetch_post_rows(cfg, work_date):
+    import urllib.request, json
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/social_posts?work_date=eq.%s&select=*" % work_date
+    headers = {
+        "apikey": cfg["supabase_anon_key"],
+        "Authorization": "Bearer " + (os.environ.get("RBF_SERVICE_ROLE_KEY") or cfg["supabase_anon_key"]),
+        "Accept": "application/json",
+        "Accept-Profile": "rbf",
+    }
+    if cfg.get("bridge_token"):
+        headers["x-bridge-token"] = cfg["bridge_token"]
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return []
+
+
+def update_post_row(cfg, post_id, patch):
+    import urllib.request, json
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/social_posts?id=eq.%s" % post_id
+    data = json.dumps(patch).encode("utf-8")
+    headers = {
+        "apikey": cfg["supabase_anon_key"],
+        "Authorization": "Bearer " + (os.environ.get("RBF_SERVICE_ROLE_KEY") or cfg["supabase_anon_key"]),
+        "Content-Type": "application/json",
+        "Accept-Profile": "rbf",
+        "Content-Profile": "rbf",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="PATCH")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status in (200, 204)
+    except Exception as e:
+        print("  patch failed: %s" % e, file=sys.stderr)
+        return False
+
+
+def build_caption(style, work_date, stats):
+    tpl = style.get("caption_template", "Daily production log — {date}.")
+    caption = tpl.format(date=work_date, eggs=stats["eggs"], feed=stats["feed"])
+    tags = " ".join(style.get("hashtags", []))
+    if tags:
+        caption = caption + "\n\n" + tags
+    return caption
+
+
+def post_date(cfg, work_date, style, platforms, dry_run=False, force=False, auto_approve=False):
+    require_approval = os.environ.get("RBF_REQUIRE_APPROVAL", "1") == "1"
+    rows = fetch_post_rows(cfg, work_date)
+    if not rows:
+        print("No social_posts rows for %s — run --process first." % work_date)
+        return False
+
+    stats = fetch_production_stats(cfg, work_date)
+    caption = build_caption(style, work_date, stats)
+    title = "RBF Daily Production Log — %s" % work_date
+
+    # Approval gate.
+    for r in rows:
+        if r.get("status") == "pending_approval" and not (auto_approve or force):
+            print("  %s: pending approval. Re-run with --approve to post." % r.get("platform"))
+            return False
+
+    for platform in platforms:
+        row = next((r for r in rows if r.get("platform") == platform), None)
+        if not row:
+            print("  no row for platform %s" % platform)
+            continue
+        if row.get("status") == "posted" and not force:
+            print("  %s already posted (%s)" % (platform, row.get("external_url")))
+            continue
+        final_path = row.get("final_path")
+        if not final_path:
+            print("  %s: no final_path (already deleted?) — cannot post." % platform)
+            continue
+
+        # Download final video.
+        tmpdir = tempfile.mkdtemp(prefix="rbf-post-")
+        video_path = os.path.join(tmpdir, "final.mp4")
+        # download manually:
+        import urllib.request
+        url = cfg["supabase_url"].rstrip("/") + "/storage/v1/object/rbf-production-final/" + final_path
+        headers = {"apikey": cfg["supabase_anon_key"],
+                   "Authorization": "Bearer " + (os.environ.get("RBF_SERVICE_ROLE_KEY") or cfg["supabase_anon_key"])}
+        if cfg.get("bridge_token"):
+            headers["x-bridge-token"] = cfg["bridge_token"]
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=120) as resp, open(video_path, "wb") as f:
+                import shutil
+                shutil.copyfileobj(resp, f)
+        except Exception as e:
+            print("  download final failed: %s" % e, file=sys.stderr)
+            continue
+
+        if dry_run:
+            print("  [dry-run] would post to %s: %s" % (platform, video_path))
+            continue
+
+        update_post_row(cfg, row["id"], {"status": "processing"})
+
+        try:
+            if platform == "instagram":
+                import post_instagram
+                ig_user = os.environ.get("RBF_IG_USER_ID")
+                ig_token = os.environ.get("RBF_IG_ACCESS_TOKEN")
+                if not ig_user or not ig_token:
+                    raise RuntimeError("Missing RBF_IG_USER_ID / RBF_IG_ACCESS_TOKEN")
+                signed = process.create_signed_url(cfg, "rbf-production-final", final_path, 3600)
+                media_id, permalink = post_instagram.post_reel(ig_user, ig_token, signed, caption)
+                update_post_row(cfg, row["id"], {
+                    "status": "posted",
+                    "external_id": media_id,
+                    "external_url": permalink or "",
+                    "posted_at": datetime.now(timezone.utc).isoformat(),
+                })
+                # set posted_at via patch with now() not available client-side; leave null-ish -> set manually
+                print("  instagram posted: %s" % (permalink or media_id))
+            elif platform == "youtube":
+                import post_youtube
+                cid = os.environ.get("RBF_YT_CLIENT_ID")
+                csec = os.environ.get("RBF_YT_CLIENT_SECRET")
+                rtok = os.environ.get("RBF_YT_REFRESH_TOKEN")
+                if not (cid and csec and rtok):
+                    raise RuntimeError("Missing RBF_YT_CLIENT_ID / RBF_YT_CLIENT_SECRET / RBF_YT_REFRESH_TOKEN")
+                yt_privacy = style.get("platforms", {}).get("youtube", {}).get("privacy", "public")
+                tags = style.get("hashtags", [])
+                video_id, url = post_youtube.post_video(cid, csec, rtok, video_path, title, caption, tags, privacy=yt_privacy)
+                update_post_row(cfg, row["id"], {
+                    "status": "posted",
+                    "external_id": video_id,
+                    "external_url": url,
+                    "posted_at": datetime.now(timezone.utc).isoformat(),
+                })
+                print("  youtube posted: %s" % url)
+        except Exception as e:
+            print("  %s failed: %s" % (platform, e), file=sys.stderr)
+            update_post_row(cfg, row["id"], {"status": "failed", "error": str(e)})
+            continue
+
+    print("Done. Run retention to delete posted finals: python worker/retention.py --date %s" % work_date)
+    return True

@@ -31,14 +31,21 @@ change and [bridge/README.md](bridge/README.md) for cloud setup and polling.
 - [x] GitHub repo created with Pages workflow and Actions secrets
 - [x] Supabase project created and schema applied
 - [x] Pilot with one employee (first submission visible in RBF dashboard)
+- [x] Phase 1: attach multiple short video clips to daily logs (PWA + Storage + DB)
+- [x] Phase 2: ffmpeg editing pipeline (dry-run capable)
+- [x] Phase 3: IG/YT posting clients + approval gate
+- [x] Phase 4: dashboard polish (thumbnails, posted links, KPIs)
+- [x] Phase 5: migration applied to VM, ffmpeg installed, health check green
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `web/` | Static PWA. Host on any HTTPS static host. |
+| `web/` | Static PWA. Host on any HTTPS static host. (Now supports attaching short video clips.) |
 | `bridge/` | Supabase REST poller, SQL schema, config template. |
 | `dashboard/` | Production section module and generator integration notes. |
+| `worker/` | Social media pipeline (scaffold): editing + posting + retention. See `SOCIAL_MEDIA_PIPELINE.md`. |
+| `supabase/migrations/` | DB schema, incl. `production_media` and `social_posts`. |
 | `tests/` | Local verification (no network needed). |
 
 ## Design decisions

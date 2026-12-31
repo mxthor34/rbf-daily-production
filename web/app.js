@@ -15,7 +15,7 @@
 
   // ---------- Constants -------------------------------------------------
   const STORAGE_KEY = 'rbf.dailyProduction.v1';
-  const SCHEMA = 1;
+  const SCHEMA = 2;
   const API_PATH = '/rest/v1/daily_production';
   const FARM = 'RBF';
   const RETRY_INTERVAL_MS = 60 * 1000; // periodic retry while the page is open
@@ -29,6 +29,14 @@
   const CONFLICT_QUERY = 'on_conflict=work_date,employee_code';
   const MAX_AUTO_ATTEMPTS = 4; // surface a clear resolution after this many tries
   const RECONCILE_LIMIT = 25;  // max distinct person/day pairs checked per retry
+
+  // Media (short video clips attached to a daily log).
+  const MAX_CLIPS_PER_ENTRY = 6;
+  const MAX_CLIP_BYTES = 100 * 1024 * 1024;   // 100 MB per clip (matches DB check)
+  const MAX_CLIP_SECONDS = 30;                 // recommended per-clip cap
+  const MAX_DAY_CLIP_SECONDS = 120;            // hard daily cap (matches DB check)
+  const ALLOWED_CLIP_TYPES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v'];
+  const CLIPS_BUCKET = 'rbf-production-clips';
 
   // Sensible upper bounds, mirrored by the min/max attributes in index.html.
   const LIMITS = {
@@ -63,6 +71,8 @@
   const el = {};
   let state = null;
   let editingId = null; // record_id currently loaded into the form, or null
+  let selectedClips = []; // File objects staged for upload on next submit
+  let postedVideoByDate = {}; // work_date -> [{platform,url,status}]
   let isSyncing = false;
   let statusMessage = 'Starting…';
   let announceTimer = null;
@@ -81,6 +91,7 @@
       'flock2Id', 'flock2Feed', 'flock2Mortality',
       'flock3Id', 'flock3Feed', 'flock3Mortality',
       'flock4Id', 'flock4Feed', 'flock4Mortality',
+      'clipFiles', 'clipList', 'clipUploadProgress',
       'submitBtn', 'entriesList', 'announcement'
     ].forEach(id => { el[id] = document.getElementById(id); });
   }
@@ -194,6 +205,9 @@
       shelter1_moved: raw.shelter1_moved === true,
       shelter2_moved: raw.shelter2_moved === true,
       broiler_allocations: Array.isArray(raw.broiler_allocations) ? raw.broiler_allocations : [],
+      // Media: server-side production_media ids + locally queued clip ids.
+      clip_server_ids: Array.isArray(raw.clip_server_ids) ? raw.clip_server_ids : [],
+      clip_local_ids: Array.isArray(raw.clip_local_ids) ? raw.clip_local_ids : [],
       version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1,
       updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : new Date().toISOString(),
       status: VALID_STATUSES.indexOf(raw.status) !== -1 ? raw.status : 'pending',
@@ -209,7 +223,8 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
-      if (!parsed || parsed.schema !== SCHEMA || !Array.isArray(parsed.entries)) return defaultState();
+      if (!parsed || !Array.isArray(parsed.entries)) return defaultState();
+      if (parsed.schema !== 1 && parsed.schema !== SCHEMA) return defaultState();
       return {
         schema: SCHEMA,
         entries: parsed.entries.map(normalizeEntry).filter(Boolean),
@@ -372,9 +387,272 @@
     );
   }
 
+  // ---------- Media (clip) helpers --------------------------------------
+  function formatBytes(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function readVideoMeta(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      v.muted = true;
+      v.onloadedmetadata = () => {
+        const meta = { duration: v.duration || 0, width: v.videoWidth || 0, height: v.videoHeight || 0 };
+        URL.revokeObjectURL(url);
+        resolve(meta);
+      };
+      v.onerror = () => { URL.revokeObjectURL(url); resolve({ duration: 0, width: 0, height: 0 }); };
+      v.src = url;
+    });
+  }
+
+  function validateClip(file) {
+    if (ALLOWED_CLIP_TYPES.indexOf(file.type) === -1) {
+      return 'Unsupported format: ' + (file.type || 'unknown');
+    }
+    if (file.size > MAX_CLIP_BYTES) {
+      return 'Clip exceeds ' + formatBytes(MAX_CLIP_BYTES);
+    }
+    return null;
+  }
+
+  function renderStagedClips() {
+    const list = el.clipList;
+    list.textContent = '';
+    selectedClips.forEach((c, idx) => {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'clip-name';
+      name.textContent = c.file.name;
+      const meta = document.createElement('span');
+      meta.className = 'clip-meta';
+      meta.textContent = formatBytes(c.file.size) + ' · ' + (c.duration ? c.duration.toFixed(1) + 's' : '…');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'clip-remove';
+      btn.textContent = 'Remove';
+      btn.dataset.idx = String(idx);
+      btn.addEventListener('click', () => {
+        selectedClips.splice(idx, 1);
+        renderStagedClips();
+      });
+      li.appendChild(name);
+      li.appendChild(meta);
+      li.appendChild(btn);
+      list.appendChild(li);
+    });
+  }
+
+  async function stageClipFiles(fileList) {
+    const files = Array.from(fileList || []);
+    const errors = [];
+    for (const f of files) {
+      if (selectedClips.length >= MAX_CLIPS_PER_ENTRY) {
+        errors.push('Maximum ' + MAX_CLIPS_PER_ENTRY + ' clips per entry.');
+        break;
+      }
+      const vErr = validateClip(f);
+      if (vErr) { errors.push(f.name + ': ' + vErr); continue; }
+      const meta = await readVideoMeta(f);
+      if (meta.duration > MAX_CLIP_SECONDS) {
+        errors.push(f.name + ': clip longer than ' + MAX_CLIP_SECONDS + 's');
+        continue;
+      }
+      selectedClips.push({ file: f, duration: meta.duration, width: meta.width, height: meta.height });
+    }
+    renderStagedClips();
+    if (errors.length) {
+      el.clipFilesError.textContent = errors.join(' ');
+      el.clipFilesError.hidden = false;
+    } else {
+      el.clipFilesError.hidden = true;
+      el.clipFilesError.textContent = '';
+    }
+  }
+
+  function clearStagedClips() {
+    selectedClips = [];
+    if (el.clipFiles) el.clipFiles.value = '';
+    renderStagedClips();
+    if (el.clipFilesError) { el.clipFilesError.hidden = true; el.clipFilesError.textContent = ''; }
+  }
+
+  // Upload a single staged clip. Returns { serverId } on success or { localId } if queued.
+  async function uploadOneClip(clip, recordId, workDate, employeeCode, cfg) {
+    const localId = (window.RBFMediaQueue ? await window.RBFMediaQueue.addClip({
+      blob: clip.file,
+      name: clip.file.name,
+      type: clip.file.type,
+      size: clip.file.size,
+      duration: clip.duration,
+      width: clip.width,
+      height: clip.height,
+      workDate: workDate,
+      employeeCode: employeeCode,
+      entryKey: workDate + '|' + String(employeeCode).toLowerCase(),
+      recordId: recordId
+    }) : null);
+
+    // If offline or no config, leave queued.
+    if (!cfg || !navigator.onLine) {
+      return { localId: localId ? localId.localId : null, queued: true };
+    }
+
+    try {
+      // 1. Upload bytes to Storage.
+      const ext = (clip.file.name.split('.').pop() || 'mp4').toLowerCase();
+      const path = 'raw/' + workDate + '/' + encodeURIComponent(employeeCode) + '/' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + '.' + ext;
+      const uploadUrl = cfg.url + '/storage/v1/object/' + CLIPS_BUCKET + '/' + path.split('/').map(encodeURIComponent).join('/');
+      // Simpler: use path with slashes; Supabase accepts nested paths in the object name.
+      const upRes = await fetch(cfg.url + '/storage/v1/object/' + CLIPS_BUCKET + '/' + path, {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': 'Bearer ' + cfg.key,
+          'Content-Type': clip.file.type || 'video/mp4',
+          'x-upsert': 'false'
+        },
+        body: clip.file
+      });
+      if (!upRes.ok) throw new Error('storage upload HTTP ' + upRes.status);
+
+      // 2. Insert production_media row.
+      const rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': 'Bearer ' + cfg.key,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Accept-Profile': 'rbf',
+          'Content-Profile': 'rbf',
+          'Prefer': 'return=representation'
+        },
+        body: JSON.stringify({
+          record_id: recordId,
+          work_date: workDate,
+          employee_code: employeeCode,
+          bucket: CLIPS_BUCKET,
+          storage_path: path,
+          original_name: clip.file.name,
+          mime_type: clip.file.type || 'video/mp4',
+          size_bytes: clip.file.size,
+          duration_sec: clip.duration,
+          width: clip.width,
+          height: clip.height,
+          status: 'uploaded'
+        })
+      });
+      if (!rowRes.ok) throw new Error('media row HTTP ' + rowRes.status);
+      const rows = await rowRes.json();
+      const serverId = (Array.isArray(rows) && rows[0]) ? rows[0].id : null;
+      if (localId && localId.localId && window.RBFMediaQueue) {
+        await window.RBFMediaQueue.update(localId.localId, { status: 'done', serverId: serverId });
+      }
+      return { serverId: serverId, localId: localId ? localId.localId : null, queued: false };
+    } catch (err) {
+      if (localId && localId.localId && window.RBFMediaQueue) {
+        await window.RBFMediaQueue.update(localId.localId, { status: 'failed', error: String(err && err.message || err) });
+      }
+      console.error('Clip upload failed, left queued:', err);
+      return { serverId: null, localId: localId ? localId.localId : null, queued: true };
+    }
+  }
+
+  async function uploadStagedClips(recordId, workDate, employeeCode, clips) {
+    const list = clips || selectedClips;
+    const cfg = getConfig();
+    const serverIds = [];
+    const localIds = [];
+    const progress = el.clipUploadProgress;
+    if (progress) { progress.hidden = false; progress.value = 0; }
+    const total = list.length || 1;
+    for (let i = 0; i < list.length; i++) {
+      const res = await uploadOneClip(list[i], recordId, workDate, employeeCode, cfg);
+      if (res.serverId) serverIds.push(res.serverId);
+      if (res.localId) localIds.push(res.localId);
+      if (progress) progress.value = Math.round(((i + 1) / total) * 100);
+    }
+    if (progress) { progress.hidden = true; progress.value = 0; }
+    return { serverIds, localIds };
+  }
+
+  async function drainMediaQueue() {
+    if (!window.RBFMediaQueue) return;
+    const cfg = getConfig();
+    if (!cfg || !navigator.onLine) return;
+    const pending = await window.RBFMediaQueue.listPending();
+    for (const c of pending) {
+      try {
+        const ext = (c.name.split('.').pop() || 'mp4').toLowerCase();
+        const path = 'raw/' + c.workDate + '/' + encodeURIComponent(c.employeeCode) + '/' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + '.' + ext;
+        const upRes = await fetch(cfg.url + '/storage/v1/object/' + CLIPS_BUCKET + '/' + path, {
+          method: 'POST',
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': 'Bearer ' + cfg.key,
+            'Content-Type': c.type || 'video/mp4'
+          },
+          body: c.blob
+        });
+        if (!upRes.ok) throw new Error('storage HTTP ' + upRes.status);
+        const rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
+          method: 'POST',
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': 'Bearer ' + cfg.key,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Accept-Profile': 'rbf',
+            'Content-Profile': 'rbf',
+            'Prefer': 'return=representation'
+          },
+          body: JSON.stringify({
+            record_id: c.recordId,
+            work_date: c.workDate,
+            employee_code: c.employeeCode,
+            bucket: CLIPS_BUCKET,
+            storage_path: path,
+            original_name: c.name,
+            mime_type: c.type || 'video/mp4',
+            size_bytes: c.size,
+            duration_sec: c.duration,
+            width: c.width,
+            height: c.height,
+            status: 'uploaded'
+          })
+        });
+        if (!rowRes.ok) throw new Error('media row HTTP ' + rowRes.status);
+        const rows = await rowRes.json();
+        const serverId = (Array.isArray(rows) && rows[0]) ? rows[0].id : null;
+        // Link server id back to the local production entry if it exists.
+        if (serverId) {
+          const entry = state.entries.find(e => e.record_id === c.recordId);
+          if (entry) {
+            if (!entry.clip_server_ids) entry.clip_server_ids = [];
+            if (entry.clip_server_ids.indexOf(serverId) === -1) entry.clip_server_ids.push(serverId);
+            // remove from pending
+            if (entry.clip_local_ids) {
+              entry.clip_local_ids = entry.clip_local_ids.filter(x => x !== c.localId);
+            }
+            saveState();
+          }
+        }
+        await window.RBFMediaQueue.update(c.localId, { status: 'done', serverId: serverId });
+      } catch (err) {
+        await window.RBFMediaQueue.update(c.localId, { status: 'failed', error: String(err && err.message || err), attempts: (c.attempts || 0) + 1 });
+      }
+    }
+  }
+
   // ---------- Form modes -------------------------------------------------
   function resetForm() {
     editingId = null;
+    clearStagedClips();
     el.entryForm.reset();
     clearErrors();
     el.duplicateWarning.hidden = true;
@@ -395,6 +673,7 @@
     if (!entry) return;
 
     editingId = recordId;
+    clearStagedClips();
     clearErrors();
     el.duplicateWarning.hidden = true;
     el.employeeCode.value = entry.employee_code;
@@ -445,6 +724,9 @@
     el.duplicateWarning.hidden = true;
 
     const now = new Date().toISOString();
+    let recordId = editingId;
+    let workDate = result.values.work_date;
+    let employeeCode = result.values.employee_code;
     if (editingId) {
       const index = state.entries.findIndex(e => e.record_id === editingId);
       if (index === -1) {
@@ -466,8 +748,9 @@
       state.entries[index] = updated; // keep one row per record in Recent entries
       announce('Entry updated to version ' + updated.version + ' and queued.');
     } else {
+      recordId = uuidv4();
       state.entries.unshift(Object.assign({
-        record_id: uuidv4(),
+        record_id: recordId,
         farm: FARM,
         version: 1,
         updated_at: now,
@@ -475,14 +758,51 @@
         attempts: 0,
         lastError: '',
         queuedAt: now,
-        syncedAt: null
+        syncedAt: null,
+        clip_server_ids: [],
+        clip_local_ids: []
       }, result.values));
       announce('Entry saved and queued for sync.');
+    }
+
+    // Ensure media arrays exist on the saved entry.
+    const savedIndex = state.entries.findIndex(e => e.record_id === recordId);
+    if (savedIndex !== -1) {
+      if (!Array.isArray(state.entries[savedIndex].clip_server_ids)) state.entries[savedIndex].clip_server_ids = [];
+      if (!Array.isArray(state.entries[savedIndex].clip_local_ids)) state.entries[savedIndex].clip_local_ids = [];
     }
 
     saveState();
     resetForm();
     render();
+
+    // Upload staged clips (if any) without blocking the UI thread entirely.
+    if (selectedClips.length) {
+      const clipsSnapshot = selectedClips.slice();
+      selectedClips = [];
+      (async () => {
+        try {
+          const { serverIds, localIds } = await uploadStagedClips(recordId, workDate, employeeCode, clipsSnapshot);
+          const idx = state.entries.findIndex(e => e.record_id === recordId);
+          if (idx !== -1) {
+            if (serverIds.length) {
+              state.entries[idx].clip_server_ids = (state.entries[idx].clip_server_ids || []).concat(serverIds);
+            }
+            if (localIds.length) {
+              state.entries[idx].clip_local_ids = (state.entries[idx].clip_local_ids || []).concat(localIds);
+            }
+            saveState();
+            render();
+            if (serverIds.length || localIds.length) {
+              announce('Uploaded ' + (serverIds.length + localIds.length) + ' clip(s).');
+            }
+          }
+        } catch (err) {
+          console.error('Clip upload batch failed:', err);
+        }
+      })();
+    }
+
     syncQueue(); // attempt immediately when online
   }
 
@@ -768,6 +1088,37 @@
     el.configWarning.hidden = !!getConfig();
   }
 
+  async function refreshPostedVideos() {
+    const cfg = getConfig();
+    if (!cfg) return;
+    const dates = Array.from(new Set(state.entries.map(e => e.work_date))).filter(Boolean);
+    if (!dates.length) return;
+    try {
+      const q = 'work_date=in.(' + dates.map(d => '"' + d + '"').join(',') + ')&select=work_date,platform,external_url,status';
+      const res = await fetch(cfg.url + '/rest/v1/social_posts?' + q, {
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': 'Bearer ' + cfg.key,
+          'Accept': 'application/json',
+          'Accept-Profile': 'rbf'
+        }
+      });
+      if (!res.ok) return;
+      const rows = await res.json();
+      const map = {};
+      (rows || []).forEach(r => {
+        if (r.external_url) {
+          map[r.work_date] = map[r.work_date] || [];
+          map[r.work_date].push({ platform: r.platform, url: r.external_url, status: r.status });
+        }
+      });
+      postedVideoByDate = map;
+      renderEntries();
+    } catch (err) {
+      console.warn('Could not load posted videos:', err);
+    }
+  }
+
   function renderEntries() {
     const list = el.entriesList;
     list.textContent = ''; // clear without innerHTML (employee codes are user input)
@@ -818,8 +1169,25 @@
         ' · B.Labor ' + formatNumber(entry.broiler_labor_hours) +
         ' · L.Labor ' + formatNumber(entry.layer_labor_hours) +
         ' · Wash/Pack ' + formatNumber(entry.egg_wash_pack_hours) +
-        ' hrs' + (allocStr ? ' · Flocks: ' + allocStr : '') + ' · Moves: ' + moves;
+        ' hrs' + (allocStr ? ' · Flocks: ' + allocStr : '') + ' · Moves: ' + moves +
+       ' · Clips: ' + ((entry.clip_server_ids || []).length + (entry.clip_local_ids || []).length);
       card.appendChild(details);
+
+      const posted = postedVideoByDate[entry.work_date];
+      if (posted && posted.length) {
+        const v = document.createElement('p');
+        v.className = 'entry-sub';
+        posted.forEach(p => {
+          const a = document.createElement('a');
+          a.href = p.url;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = (p.platform || 'video') + ' ↗';
+          v.appendChild(a);
+          v.appendChild(document.createTextNode('  '));
+        });
+        card.appendChild(v);
+      }
 
       if (entry.status === 'synced' && entry.syncedAt) {
         const synced = document.createElement('p');
@@ -874,6 +1242,13 @@
 
   function bindEvents() {
     el.entryForm.addEventListener('submit', onSubmit);
+    if (el.clipFiles) {
+      el.clipFiles.addEventListener('change', (e) => {
+        stageClipFiles(e.target.files);
+        // reset input so the same file can be re-selected later
+        e.target.value = '';
+      });
+    }
     el.cancelEditBtn.addEventListener('click', () => { resetForm(); updateIdleStatus(); renderStatus(); });
     el.editExistingBtn.addEventListener('click', () => {
       if (el.editExistingBtn.dataset.id) startEdit(el.editExistingBtn.dataset.id);
@@ -898,6 +1273,8 @@
       statusMessage = 'Back online — retrying sync';
       renderStatus();
       syncQueue();
+      drainMediaQueue();
+      refreshPostedVideos();
     });
     window.addEventListener('offline', () => {
       updateIdleStatus();
@@ -930,7 +1307,10 @@
 
     // Periodic retry while the page stays open; also retry on 'online'.
     setInterval(syncQueue, RETRY_INTERVAL_MS);
+    setInterval(drainMediaQueue, RETRY_INTERVAL_MS);
     if (navigator.onLine && pendingEntries().length) syncQueue();
+    if (navigator.onLine) drainMediaQueue();
+    if (navigator.onLine) refreshPostedVideos();
   }
 
   if (document.readyState === 'loading') {

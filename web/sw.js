@@ -6,13 +6,14 @@
  * left untouched (non-GET requests and cross-origin URLs are never handled).
  */
 
-const CACHE_VERSION = 'rbf-daily-v12';
+const CACHE_VERSION = 'rbf-daily-v13';
 const CACHE_PREFIX = 'rbf-daily-';
 const SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './media_queue.js',
   // config.js is deliberately NOT cached: its keys can be rotated at any time,
   // so the fetch handler always goes to the network for it (see below).
   './manifest.webmanifest'

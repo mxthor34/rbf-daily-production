@@ -91,6 +91,93 @@ def fetch_records_from_supabase(url, key, schema="rbf"):
     return records
 
 
+def fetch_media_from_supabase(url, key, schema="rbf"):
+    """Fetch production_media rows from Supabase REST API."""
+    records = []
+    offset = 0
+    page_size = 1000
+    base = url.rstrip('/') + '/rest/v1/production_media'
+    while True:
+        params = 'select=*&limit=%d&offset=%d&order=created_at.asc' % (page_size, offset)
+        headers = {
+            'apikey': key,
+            'Authorization': 'Bearer ' + key,
+            'Accept': 'application/json',
+            'Accept-Profile': schema,
+        }
+        bridge_token = __import__('os').environ.get('RBF_BRIDGE_TOKEN', '')
+        if bridge_token:
+            headers['x-bridge-token'] = bridge_token
+        import urllib.request as _u
+        req = _u.Request(base + '?' + params, headers=headers)
+        try:
+            with _u.urlopen(req, timeout=30) as resp:
+                batch = _json.loads(resp.read().decode('utf-8'))
+        except Exception:
+            break
+        if not batch:
+            break
+        records.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return records
+
+
+def fetch_posts_from_supabase(url, key, schema="rbf"):
+    """Fetch social_posts rows from Supabase REST API."""
+    records = []
+    offset = 0
+    page_size = 1000
+    base = url.rstrip('/') + '/rest/v1/social_posts'
+    while True:
+        params = 'select=*&limit=%d&offset=%d&order=work_date.asc' % (page_size, offset)
+        headers = {
+            'apikey': key,
+            'Authorization': 'Bearer ' + key,
+            'Accept': 'application/json',
+            'Accept-Profile': schema,
+        }
+        bridge_token = __import__('os').environ.get('RBF_BRIDGE_TOKEN', '')
+        if bridge_token:
+            headers['x-bridge-token'] = bridge_token
+        import urllib.request as _u
+        req = _u.Request(base + '?' + params, headers=headers)
+        try:
+            with _u.urlopen(req, timeout=30) as resp:
+                batch = _json.loads(resp.read().decode('utf-8'))
+        except Exception:
+            break
+        if not batch:
+            break
+        records.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return records
+
+
+def _signed_storage_url(url, key, bucket, path, expires_in=3600):
+    import urllib.request, json, os
+    endpoint = url.rstrip('/') + '/storage/v1/object/sign/' + bucket + '/' + path
+    data = json.dumps({'expiresIn': expires_in}).encode('utf-8')
+    headers = {
+        'apikey': key,
+        'Authorization': 'Bearer ' + (os.environ.get('RBF_SERVICE_ROLE_KEY') or os.environ.get('RBF_BRIDGE_TOKEN') or key),
+        'Content-Type': 'application/json',
+    }
+    bt = os.environ.get('RBF_BRIDGE_TOKEN', '')
+    if bt:
+        headers['x-bridge-token'] = bt
+    req = urllib.request.Request(endpoint, data=data, headers=headers, method='POST')
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        j = json.loads(resp.read().decode('utf-8'))
+    signed = j.get('signedURL') or j.get('signedUrl')
+    if signed and not str(signed).startswith('http'):
+        signed = url.rstrip('/') + str(signed)
+    return signed or ''
+
+
 def _normalize_supabase_row(raw):
     """Convert a Supabase JSON row to the same dict format as CSV rows."""
     def _str(v):
@@ -240,7 +327,22 @@ def read_records(csv_path=None, supabase_url=None, supabase_key=None):
     return sorted(by_id.values(), key=lambda r: (r["work_date"], r["record_id"]))
 
 
-def compute(records):
+def compute(records, media=None, posts=None, supabase_url=None, supabase_key=None):
+    media = media or []
+    posts = posts or []
+    # Index media by work_date and posts by work_date.
+    clips_by_date = {}
+    for m in media:
+        d = str(m.get('work_date', ''))[:10]
+        if not d:
+            continue
+        clips_by_date.setdefault(d, []).append(m)
+    posts_by_date = {}
+    for p in posts:
+        d = str(p.get('work_date', ''))[:10]
+        if not d:
+            continue
+        posts_by_date.setdefault(d, []).append(p)
     by_date = {}
     for r in records:
         day = by_date.setdefault(r["work_date"], {
@@ -271,8 +373,33 @@ def compute(records):
     daily = []
     for day in sorted(by_date.values(), key=lambda d: d["date"], reverse=True):
         dozen = day["eggs_collected"] / 12.0
+        date = day["date"]
+        day_clips = clips_by_date.get(date, [])
+        # Collect posted platforms + thumbnail.
+        platforms = []
+        thumbnail_path = ''
+        posted_at = ''
+        for p in posts_by_date.get(date, []):
+            if p.get('external_url'):
+                platforms.append({'platform': p.get('platform'), 'url': p.get('external_url')})
+            if p.get('thumbnail_path') and not thumbnail_path:
+                thumbnail_path = p.get('thumbnail_path')
+            if p.get('posted_at') and not posted_at:
+                posted_at = p.get('posted_at')
+        video_url = platforms[0]['url'] if platforms else ''
+        thumbnail_url = ''
+        if thumbnail_path and supabase_url and supabase_key:
+            try:
+                thumbnail_url = _signed_storage_url(supabase_url, supabase_key, 'rbf-production-final', thumbnail_path)
+            except Exception:
+                thumbnail_url = ''
         daily.append({
             "date": day["date"],
+            "clip_count": len(day_clips),
+            "video_url": video_url,
+            "video_platforms": platforms,
+            "thumbnail_url": thumbnail_url,
+            "posted_at": posted_at,
             "feed_lbs": round(day["feed_lbs"], 2),
             "broiler_feed_lbs": round(day["broiler_feed_lbs"], 2),
             "layer_feed_lbs": round(day["layer_feed_lbs"], 2),
@@ -292,6 +419,8 @@ def compute(records):
         })
 
     n = len(daily)
+    days_with_video = sum(1 for d in daily if d.get("clip_count", 0) > 0)
+    posts_this_month = sum(1 for d in daily if d.get("video_platforms"))
     total_feed = sum(d["feed_lbs"] for d in daily)
     total_broiler_labor = sum(d["broiler_labor_hours"] for d in daily)
     total_layer_labor = sum(d["layer_labor_hours"] for d in daily)
@@ -313,6 +442,8 @@ def compute(records):
     total_dozen = total_eggs / 12.0
     stats = {
         "days_reported": n,
+        "days_with_video": days_with_video,
+        "posts_this_month": posts_this_month,
         "first_date": daily[-1]["date"] if daily else "",
         "last_date": daily[0]["date"] if daily else "",
         "feed_lbs_total": round(total_feed, 2),
@@ -383,6 +514,10 @@ def render(stats, daily):
         card("Avg Layer Cash Per Day", cash_text,
              "7-day avg · eggs revenue − labor − layer feed",
              "red" if cash < 0 else "blue"),
+         card("Days with Video", str(stats.get("days_with_video", 0)),
+              "days reporting clips"),
+         card("Days Posted", str(stats.get("posts_this_month", 0)),
+              "days with a posted daily video"),
     ]
 
     rows = []
@@ -394,7 +529,7 @@ def render(stats, daily):
             moved.append("2")
         shelter_label = "+".join(moved) if moved else "—"
         rows.append(
-            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
                 html_mod.escape(d["date"]),
                 format(d["broiler_feed_lbs"], ",.2f"),
                 format(d["layer_feed_lbs"], ",.2f"),
@@ -405,6 +540,10 @@ def render(stats, daily):
                 format(d["layer_labor_hours"], ",.2f"),
                 format(d["egg_wash_pack_hours"], ",.2f"),
                 html_mod.escape(shelter_label),
+                (str(d.get("clip_count", 0)) +
+                 (' · <img src="' + html_mod.escape(d.get("thumbnail_url", "")) + '" alt="thumb" style="height:28px;vertical-align:middle;border-radius:3px;margin-right:4px">' if d.get("thumbnail_url") else '') +
+                 ''.join(' · <a href="' + html_mod.escape(p.get('url', '')) + '" target="_blank" rel="noopener">' + html_mod.escape(p.get('platform', '')) + '</a>' for p in (d.get("video_platforms") or [])) +
+                 (' · ' + html_mod.escape(str(d.get("posted_at", ""))[:10]) if d.get("posted_at") else '')),
             )
         )
 
@@ -423,7 +562,7 @@ def render(stats, daily):
         '  <table class="prod-table">',
         '    <thead><tr><th>Date</th><th>Broiler (lbs)</th><th>Layer (lbs)</th>'
         '<th>Layer Mort</th><th>Broiler Mort</th>'
-        '<th>Eggs</th><th>B.Labor</th><th>L.Labor</th><th>Wash/Pack</th><th>Shelters</th></tr></thead>',
+        '<th>Eggs</th><th>B.Labor</th><th>L.Labor</th><th>Wash/Pack</th><th>Shelters</th><th>Clips</th></tr></thead>',
         '    <tbody>',
         '\n'.join('      ' + r for r in rows),
         '    </tbody>',
@@ -441,7 +580,18 @@ def build(csv_path=None, supabase_url=None, supabase_key=None):
     Supabase (Option 3: no CSV intermediate). Otherwise reads from csv_path.
     """
     records = read_records(csv_path, supabase_url=supabase_url, supabase_key=supabase_key)
-    stats, daily = compute(records)
+    media = None
+    posts = None
+    if supabase_url and supabase_key:
+        try:
+            media = fetch_media_from_supabase(supabase_url, supabase_key)
+        except Exception:
+            media = []
+        try:
+            posts = fetch_posts_from_supabase(supabase_url, supabase_key)
+        except Exception:
+            posts = []
+    stats, daily = compute(records, media=media, posts=posts, supabase_url=supabase_url, supabase_key=supabase_key)
     return {
         "html": render(stats, daily),
         "json": {
