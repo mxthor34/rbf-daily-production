@@ -1063,21 +1063,34 @@
       });
       if (res.ok) return true;
       if (res.status === 409) {
-        // Duplicate person/day: update the existing row instead.
+        // Duplicate person/day: update the existing row instead. Use case-insensitive
+        // match on employee_code (ilike) so casing differences still resolve, and
+        // request representation back to confirm rows were actually updated (a
+        // bare 204 can mean zero rows matched).
         const q = '?work_date=eq.' + encodeURIComponent(entry.work_date) +
-                  '&employee_code=eq.' + encodeURIComponent(entry.employee_code);
+                  '&employee_code=ilike.' + encodeURIComponent(entry.employee_code);
         const pres = await fetch(cfg.url + API_PATH + q, {
           method: 'PATCH',
           headers: {
             'apikey': cfg.key,
             'Authorization': 'Bearer ' + cfg.key,
             'Content-Type': 'application/json',
+            'Accept': 'application/json',
             'Accept-Profile': 'rbf',
-            'Content-Profile': 'rbf'
+            'Content-Profile': 'rbf',
+            'Prefer': 'return=representation'
           },
           body: JSON.stringify(rec)
         });
-        if (pres.ok) return true;
+        if (pres.ok) {
+          try {
+            const rows = await pres.json();
+            if (Array.isArray(rows) && rows.length > 0) return true;
+          } catch (_) {}
+          // No rows returned — PATCH matched nothing; treat as failure.
+          console.error('PATCH matched no rows for', key);
+          return false;
+        }
         console.error('PATCH failed for', key, pres.status, await responseDetail(pres));
         return false;
       }
