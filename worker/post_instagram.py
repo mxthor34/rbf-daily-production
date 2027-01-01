@@ -106,4 +106,3 @@ def publish_container(*a, **k):
 
 def get_permalink(media_id, access_token=None):
     return None
-EOF

@@ -50,10 +50,24 @@ def ffprobe_duration(path):
         return 0.0
 
 
-def normalize_clip(src, dst, style):
+def normalize_clip(src, dst, style, caption=None):
     w, h, fps = style["width"], style["height"], style["fps"]
     scale = style["clip_normalization"]["scale"]
     vf = "scale=%s,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d" % (scale, w, h, fps)
+
+    # Per-clip caption overlay (optional).
+    cc = style.get("clip_caption", {})
+    if caption and cc.get("enabled"):
+        cap_esc = str(caption).replace(":", "\\:").replace("'", "\\'")
+        cc_fs = cc.get("font_size", 28)
+        cc_y = cc.get("y", "h*0.12")
+        cc_box = cc.get("box_color", "black@0.5")
+        cc_fc = cc.get("font_color", "white")
+        draw = ("drawtext=text='%s':fontsize=%d:fontcolor=%s:"
+                "box=1:boxcolor=%s:boxborderw=8:x=(w-text_w)/2:y=%s" % (
+                    cap_esc, cc_fs, cc_fc, cc_box, cc_y))
+        vf = vf + "," + draw
+
     run_ffmpeg([
         "-i", src,
         "-vf", vf,
@@ -277,8 +291,9 @@ def fetch_production_stats(cfg, work_date):
     return {"eggs": eggs, "feed": round(feed, 1), "labor": round(labor, 1)}
 
 
-def process_clips(clip_paths, work_date, style, out_dir, dry_run=False, stats=None):
+def process_clips(clip_paths, work_date, style, out_dir, dry_run=False, stats=None, captions=None):
     """Returns dict: {final_path, thumb_path, duration}."""
+    captions = captions or []
     if not have_ffmpeg():
         raise RuntimeError("ffmpeg/ffprobe not found. Install ffmpeg or set FFMPEG_BIN/FFPROBE_BIN.")
     os.makedirs(out_dir, exist_ok=True)
@@ -286,7 +301,7 @@ def process_clips(clip_paths, work_date, style, out_dir, dry_run=False, stats=No
     norm = []
     for i, p in enumerate(clip_paths):
         d = os.path.join(out_dir, "norm_%02d.mp4" % i)
-        normalize_clip(p, d, style)
+        normalize_clip(p, d, style, caption=captions[i] if i < len(captions) else None)
         norm.append(d)
     # 2. concat
     base = os.path.join(out_dir, "base.mp4")
@@ -413,10 +428,12 @@ def run_date(cfg, work_date, style, dry_run=False, out_dir=None):
     tmp = out_dir or tempfile.mkdtemp(prefix="rbf-edit-")
     os.makedirs(tmp, exist_ok=True)
     clip_paths = []
+    captions = []
     for m in media:
         try:
             p = download_clip(cfg, m, os.path.join(tmp, "raw"))
             clip_paths.append(p)
+            captions.append(m.get("caption") or "")
             print("  downloaded %s" % p)
         except Exception as e:
             print("  download failed for %s: %s" % (m.get("id"), e), file=sys.stderr)
@@ -426,7 +443,7 @@ def run_date(cfg, work_date, style, dry_run=False, out_dir=None):
         return {"error": "no clips downloaded"}
 
     stats = fetch_production_stats(cfg, work_date)
-    result = process_clips(clip_paths, work_date, style, os.path.join(tmp, "work"), dry_run=dry_run, stats=stats)
+    result = process_clips(clip_paths, work_date, style, os.path.join(tmp, "work"), dry_run=dry_run, stats=stats, captions=captions)
     print("  final: %s (%.1fs)" % (result["final_path"], result["duration"]))
 
     if dry_run:

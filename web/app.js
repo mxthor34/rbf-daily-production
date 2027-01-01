@@ -432,6 +432,13 @@
       const meta = document.createElement('span');
       meta.className = 'clip-meta';
       meta.textContent = formatBytes(c.file.size) + ' · ' + (c.duration ? c.duration.toFixed(1) + 's' : '…');
+      const cap = document.createElement('input');
+      cap.type = 'text';
+      cap.className = 'clip-caption';
+      cap.placeholder = 'Caption for this clip (optional)';
+      cap.value = c.caption || '';
+      cap.maxLength = 200;
+      cap.addEventListener('input', () => { selectedClips[idx].caption = cap.value; });
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'clip-remove';
@@ -443,6 +450,7 @@
       });
       li.appendChild(name);
       li.appendChild(meta);
+      li.appendChild(cap);
       li.appendChild(btn);
       list.appendChild(li);
     });
@@ -463,7 +471,7 @@
         errors.push(f.name + ': clip longer than ' + MAX_CLIP_SECONDS + 's');
         continue;
       }
-      selectedClips.push({ file: f, duration: meta.duration, width: meta.width, height: meta.height });
+      selectedClips.push({ file: f, duration: meta.duration, width: meta.width, height: meta.height, caption: '' });
     }
     renderStagedClips();
     if (errors.length) {
@@ -492,6 +500,7 @@
       duration: clip.duration,
       width: clip.width,
       height: clip.height,
+      caption: clip.caption || '',
       workDate: workDate,
       employeeCode: employeeCode,
       entryKey: workDate + '|' + String(employeeCode).toLowerCase(),
@@ -534,6 +543,7 @@
         duration_sec: clip.duration,
         width: clip.width,
         height: clip.height,
+        caption: clip.caption || '',
         status: 'uploaded'
       };
       let rowRes = await fetch(cfg.url + '/rest/v1/production_media', {
@@ -631,6 +641,7 @@
           duration_sec: c.duration,
           width: c.width,
           height: c.height,
+          caption: c.caption || '',
           status: 'uploaded'
         };
         let rowRes = await fetch(cfg.url + '/rest/v1/production_media', {

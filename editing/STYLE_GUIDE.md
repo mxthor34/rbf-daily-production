@@ -12,6 +12,7 @@ This document is the human-readable source of truth for the visual/structural ru
 - **Clip order:** chronological by upload time (`created_at` ascending).
 - **Hard cuts only** — no fades, no crossfades, no transitions.
 - **Intro caption:** for the first 5 seconds, a caption at the top of the frame reads "chicken farm log - off-season layer hen flocks".
+- **Per-clip captions:** optional text field per clip, overlayed on that specific clip (top area, below intro). Blank = no caption.
 - **No music** — keep original farm audio only (ambient sound is the point).
 - **One clip per source file;** clips are normalized (scale + pad to 9:16, fps 30) but never cropped.
 

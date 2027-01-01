@@ -24,6 +24,13 @@
     "box_color": "black@0.5",
     "y": "h*0.06"
   },
+  "clip_caption": {
+    "enabled": true,
+    "font_size": 28,
+    "font_color": "white",
+    "box_color": "black@0.5",
+    "y": "h*0.12"
+  },
   "intro_file": null,
   "outro_file": null,
   "watermark_file": "editing/assets/logo.png",

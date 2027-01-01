@@ -407,6 +407,7 @@ input:focus-visible {
 .clip-list .clip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clip-list .clip-meta { color: var(--muted, #6b7787); font-size: 0.78rem; white-space: nowrap; }
 .clip-list .clip-remove { background: none; border: none; color: #c0392b; cursor: pointer; font-size: 0.8rem; }
+.clip-list .clip-caption { width: 100%; margin: 4px 0; padding: 4px 6px; font-size: 0.8rem; border: 1px solid var(--border, #e4e9f0); border-radius: 6px; }
 #clipUploadProgress { width: 100%; margin-top: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
