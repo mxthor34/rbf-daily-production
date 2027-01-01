@@ -1,103 +1,109 @@
 #!/usr/bin/env python3
-"""Post a Reel to Instagram via the Instagram Graph API (Instagram Login).
+"""Post a Reel to Instagram using the unofficial instagrapi library.
 
-Uses the Instagram Login API (graph.instagram.com), which does not require a
-Facebook Page. Requires an Instagram Professional account and an access token
-with instagram_content_publish permission.
+WARNING: This uses Instagram's private/internal API, which is not officially
+supported. It can break when Instagram updates and may risk account suspension.
+Use at your own risk.
+
+Requires instagrapi (installed in the worker venv). Credentials via env:
+  RBF_IG_USERNAME, RBF_IG_PASSWORD (and optionally RBF_IG_2FA_CODE).
 """
 import json
 import os
-import time
-import urllib.parse
-import urllib.request
+import sys
 
-GRAPH = "https://graph.instagram.com/v19.0"
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Find instagrapi in the worker venv if running with system python.
+for _candidate in (
+    os.path.join(HERE, "..", "venv", "lib", "python3.14", "site-packages"),
+    os.path.join(HERE, "..", "venv", "lib", "python3.13", "site-packages"),
+    os.path.join(HERE, "..", "venv", "lib", "python3.12", "site-packages"),
+):
+    if os.path.isdir(_candidate) and _candidate not in sys.path:
+        sys.path.insert(0, _candidate)
 
-
-def _post(path, params):
-    data = urllib.parse.urlencode(params).encode("utf-8")
-    req = urllib.request.Request(GRAPH + path, data=data, method="POST")
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def _get(path, params):
-    qs = urllib.parse.urlencode(params)
-    req = urllib.request.Request(GRAPH + path + "?" + qs)
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+try:
+    from instagrapi import Client
+    from instagrapi.exceptions import LoginRequired, TwoFactorRequired
+except Exception as e:
+    raise RuntimeError("instagrapi not available (run with the worker venv python): %s" % e)
 
 
-def refresh_access_token(access_token):
-    """Refresh a long-lived Instagram token (must be >= 24h old, not expired)."""
-    url = "https://graph.instagram.com/refresh_access_token?" + urllib.parse.urlencode({
-        "grant_type": "ig_refresh_token",
-        "access_token": access_token,
-    })
-    req = urllib.request.Request(url)
+SESSION_FILE = os.environ.get("RBF_IG_SESSION_FILE", os.path.join(HERE, "..", "ig_session.json"))
+
+
+def _load_session(cl):
+    if os.path.exists(SESSION_FILE):
+        try:
+            cl.load_settings(SESSION_FILE)
+            return True
+        except Exception:
+            return False
+    return False
+
+
+def _save_session(cl):
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            j = json.loads(resp.read().decode("utf-8"))
-        if "access_token" in j:
-            return j["access_token"]
+        cl.dump_settings(SESSION_FILE)
+    except Exception as e:
+        print("  could not save IG session: %s" % e, file=sys.stderr)
+
+
+def login():
+    username = os.environ.get("RBF_IG_USERNAME")
+    password = os.environ.get("RBF_IG_PASSWORD")
+    if not username or not password:
+        raise RuntimeError("Missing RBF_IG_USERNAME / RBF_IG_PASSWORD")
+
+    cl = Client()
+    _load_session(cl)
+
+    # Try to reuse session.
+    try:
+        cl.get_timeline_feed()  # lightweight check
+        return cl
+    except LoginRequired:
+        pass
     except Exception:
         pass
-    return access_token  # fall back to existing token
 
-
-def create_reels_container(ig_user_id, access_token, video_url, caption):
-    params = {
-        "media_type": "REELS",
-        "video_url": video_url,
-        "caption": caption,
-        "share_to_feed": "true",
-        "access_token": access_token,
-    }
-    res = _post("/%s/media" % ig_user_id, params)
-    if "id" not in res:
-        raise RuntimeError("IG container create failed: %s" % res)
-    return res["id"]
-
-
-def wait_for_container(container_id, access_token, timeout=300, interval=5):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        res = _get("/%s" % container_id, {"fields": "status_code,status", "access_token": access_token})
-        code = res.get("status_code")
-        if code == "FINISHED":
-            return True
-        if code in ("ERROR", "EXPIRED"):
-            raise RuntimeError("IG container %s: %s" % (code, res.get("status")))
-        time.sleep(interval)
-    raise RuntimeError("IG container timed out")
-
-
-def publish_container(ig_user_id, access_token, container_id):
-    res = _post("/%s/media_publish" % ig_user_id, {
-        "creation_id": container_id,
-        "access_token": access_token,
-    })
-    if "id" not in res:
-        raise RuntimeError("IG publish failed: %s" % res)
-    return res["id"]
-
-
-def get_permalink(media_id, access_token):
+    # Fresh login.
     try:
-        res = _get("/%s" % media_id, {"fields": "permalink", "access_token": access_token})
-        return res.get("permalink")
-    except Exception:
-        return None
+        code = os.environ.get("RBF_IG_2FA_CODE")
+        if code:
+            cl.login(username, password, verification_code=code)
+        else:
+            cl.login(username, password)
+    except TwoFactorRequired:
+        # Prompt for code if running interactively.
+        code = input("Enter 2FA code: ").strip()
+        cl.login(username, password, verification_code=code)
+    except Exception as e:
+        # Last resort: try login with verification_code=None
+        raise RuntimeError("IG login failed: %s" % e)
+
+    _save_session(cl)
+    return cl
 
 
-def post_reel(ig_user_id, access_token, video_url, caption):
-    # Refresh token if possible (keeps it from expiring).
-    new_token = refresh_access_token(access_token)
-    token_changed = new_token != access_token
-    access_token = new_token
-    container_id = create_reels_container(ig_user_id, access_token, video_url, caption)
-    wait_for_container(container_id, access_token)
-    media_id = publish_container(ig_user_id, access_token, container_id)
-    permalink = get_permalink(media_id, access_token)
-    return media_id, permalink, access_token if token_changed else None
+def post_reel(video_path, caption):
+    cl = login()
+    media = cl.clip_upload(video_path, caption)
+    media_id = str(media.id) if hasattr(media, "id") else str(media)
+    code = getattr(media, "code", None)
+    permalink = ("https://www.instagram.com/reel/%s/" % code) if code else None
+    return media_id, permalink, None  # no token refresh needed
+
+
+def create_reels_container(*a, **k):
+    raise NotImplementedError("instagrapi posts directly; no container step")
+
+def wait_for_container(*a, **k):
+    return True
+
+def publish_container(*a, **k):
+    raise NotImplementedError
+
+def get_permalink(media_id, access_token=None):
+    return None
 EOF

@@ -170,30 +170,8 @@ def post_date(cfg, work_date, style, platforms, dry_run=False, force=False, auto
         try:
             if platform == "instagram":
                 import post_instagram
-                ig_user = os.environ.get("RBF_IG_USER_ID")
-                ig_token = os.environ.get("RBF_IG_ACCESS_TOKEN")
-                if not ig_user or not ig_token:
-                    raise RuntimeError("Missing RBF_IG_USER_ID / RBF_IG_ACCESS_TOKEN")
-                signed = process.create_signed_url(cfg, "rbf-production-final", final_path, 3600)
-                result = post_instagram.post_reel(ig_user, ig_token, signed, caption)
-                media_id, permalink = result[0], result[1]
-                new_token = result[2] if len(result) > 2 else None
-                if new_token:
-                    try:
-                        env_path = os.environ.get("RBF_ENV_FILE", "/home/hambeen/rbf-pipeline.env")
-                        if os.path.exists(env_path):
-                            lines = open(env_path).read().splitlines()
-                            out = []
-                            for ln in lines:
-                                if ln.startswith("RBF_IG_ACCESS_TOKEN="):
-                                    out.append("RBF_IG_ACCESS_TOKEN=" + new_token)
-                                else:
-                                    out.append(ln)
-                            open(env_path, "w").write("\n".join(out) + "\n")
-                            os.chmod(env_path, 0o600)
-                            print("  refreshed IG token persisted.")
-                    except Exception as e:
-                        print("  could not persist refreshed token: %s" % e, file=sys.stderr)
+                # instagrapi posts from a local file, not a URL.
+                media_id, permalink, _ = post_instagram.post_reel(video_path, caption)
                 update_post_row(cfg, row["id"], {
                     "status": "posted",
                     "external_id": media_id,
