@@ -206,6 +206,38 @@ def post_date(cfg, work_date, style, platforms, dry_run=False, force=False, auto
                     "posted_at": datetime.now(timezone.utc).isoformat(),
                 })
                 print("  youtube posted: %s" % url)
+            elif platform == "tiktok":
+                import post_tiktok
+                ckey = os.environ.get("RBF_TT_CLIENT_KEY")
+                csec = os.environ.get("RBF_TT_CLIENT_SECRET")
+                rtok = os.environ.get("RBF_TT_REFRESH_TOKEN")
+                if not (ckey and csec and rtok):
+                    raise RuntimeError("Missing RBF_TT_CLIENT_KEY / RBF_TT_CLIENT_SECRET / RBF_TT_REFRESH_TOKEN")
+                privacy = style.get("platforms", {}).get("tiktok", {}).get("privacy_level", "PUBLIC_TO_EVERYONE")
+                pub_id, url, new_refresh = post_tiktok.post_video(ckey, csec, rtok, video_path, caption)
+                if new_refresh and new_refresh != rtok:
+                    # Persist refreshed token.
+                    try:
+                        env_path = os.environ.get("RBF_ENV_FILE", "/home/hambeen/rbf-pipeline.env")
+                        if os.path.exists(env_path):
+                            lines = open(env_path).read().splitlines()
+                            out = []
+                            for ln in lines:
+                                if ln.startswith("RBF_TT_REFRESH_TOKEN="):
+                                    out.append("RBF_TT_REFRESH_TOKEN=" + new_refresh)
+                                else:
+                                    out.append(ln)
+                            open(env_path, "w").write("\n".join(out) + "\n")
+                            os.chmod(env_path, 0o600)
+                    except Exception:
+                        pass
+                update_post_row(cfg, row["id"], {
+                    "status": "posted",
+                    "external_id": pub_id,
+                    "external_url": url,
+                    "posted_at": datetime.now(timezone.utc).isoformat(),
+                })
+                print("  tiktok posted: %s" % url)
         except Exception as e:
             print("  %s failed: %s" % (platform, e), file=sys.stderr)
             update_post_row(cfg, row["id"], {"status": "failed", "error": str(e)})

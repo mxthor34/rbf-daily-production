@@ -62,3 +62,4 @@ This document is the human-readable source of truth for the visual/structural ru
 - 9:16 Reels/Shorts only for now. No 16:9 variant yet.
 - Instagram: Reels, share to feed.
 - YouTube: Shorts-eligible (≤60 s) when under 60 s; otherwise regular video.
+- TikTok: direct post, public, duet/stitch/comment enabled.

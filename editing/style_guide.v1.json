@@ -68,6 +68,7 @@
   ],
   "platforms": {
     "instagram": { "media_type": "REELS", "share_to_feed": true },
-    "youtube": { "privacy": "unlisted", "category_id": "22", "playlist": "RBF Daily Production Log" }
+    "youtube": { "privacy": "unlisted", "category_id": "22", "playlist": "RBF Daily Production Log" },
+    "tiktok": { "privacy_level": "PUBLIC_TO_EVERYONE", "disable_duet": false, "disable_stitch": false, "disable_comment": false }
   }
 }

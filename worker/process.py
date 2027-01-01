@@ -502,7 +502,7 @@ def run_date(cfg, work_date, style, dry_run=False, out_dir=None):
 
     store_path = final_storage_path if final_storage_path else result["final_path"]
     status = "pending_approval" if os.environ.get("RBF_REQUIRE_APPROVAL", "1") == "1" else "pending"
-    for platform in ("instagram", "youtube"):
+    for platform in ("instagram", "youtube", "tiktok"):
         upsert_social_post(cfg, work_date, platform, style["version"], store_path, status,
                            thumbnail_path=thumb_storage_path)
     print("  recorded social_posts rows (status=%s) for instagram + youtube." % status)
