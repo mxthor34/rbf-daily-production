@@ -97,6 +97,16 @@ def build_caption(style, work_date, stats):
 
 def post_date(cfg, work_date, style, platforms, dry_run=False, force=False, auto_approve=False):
     require_approval = os.environ.get("RBF_REQUIRE_APPROVAL", "1") == "1"
+
+    # Random delay to look less like a clockwork bot (configurable).
+    if not dry_run:
+        import random, time
+        lo = int(os.environ.get("RBF_POST_DELAY_MIN", "60"))
+        hi = int(os.environ.get("RBF_POST_DELAY_MAX", "300"))
+        delay = random.randint(lo, hi)
+        print("  waiting %ds before posting (anti-bot delay)..." % delay)
+        time.sleep(delay)
+
     rows = fetch_post_rows(cfg, work_date)
     if not rows:
         print("No social_posts rows for %s — run --process first." % work_date)
